@@ -28,6 +28,7 @@
 	include "gfx/TempBuffer.asm"		;Выравнивание 256.	Медленно	;только основная память	
 	include "world/LandscapeAreas.asm"	;Без выравнивания.	Медленно
 	include "world/LandPtrs.asm"		;Выравнивание 256.	Медленно
+	include "core/LevelDelays.asm"
 	include "Strings.asm"		;Без выравнивания.	Медленно
 	include "ui/Menu.asm"		;Без выравнивания.	Медленно
 	include "StringsAbout.asm"	;Без выравнивания.	Медленно

@@ -1,11 +1,5 @@
 	display $, " ", /D, $, "                Размер=", /D, EndStrings - $, " Strings.zx"
 
-DelaysForLevels	;Чем больше задержка тем меньше скорость
-		db 152
-		db 128
-		db 80		
-		db 0
-
 ;Строка уровня сложности
 ;Должны быть все вместе нераздельно
 LevelString
