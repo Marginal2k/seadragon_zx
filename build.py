@@ -308,16 +308,19 @@ def pack_trd(gs_parts, syms, truncate):
         else:
             place(int(key), read_file(src), src)
     loader += bytes(-len(loader) % 256)
-    # BASIC file as TR-DOS saves it with LINE: program, then #80 #AA and the autostart line
-    program = basic
+    # BASIC file as TR-DOS saves it: program, variables (here none: just their end
+    # marker #80), then with LINE: #AA and the autostart line. The catalogue keeps the
+    # program length and the program + variables length (the "Start" column).
+    program = basic + bytes([0x80])
     if autostart is not None:
-        program += bytes([0x80, 0xAA, autostart & 0xFF, autostart >> 8])
+        program += bytes([0xAA, autostart & 0xFF, autostart >> 8])
+    program_and_vars = len(basic) + 1
     program += bytes(-len(program) % 256)
     # SEADRAG.B spans 255 sectors: TR-DOS loads only the BASIC part (its length field),
     # #5CF4 then points right after it; the rest of the monoblock goes on in SEADRAG.0, .1, ...
     block = program + loader + bytes(data)
     first = 255 * 256
-    files = [trd.TrdFile('SEADRAG', 'B', block[:first], len(basic), length=len(basic))]
+    files = [trd.TrdFile('SEADRAG', 'B', block[:first], program_and_vars, length=len(basic))]
     tail = block[first:]
     for i in range(0, len(tail), first):
         files.append(trd.TrdFile('SEADRAG', str(i // first), tail[i:i + first], 0))
