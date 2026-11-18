@@ -45,6 +45,10 @@ class Tape:
         self.items.append(('data', hdr, HEADER_PAUSE_MS))
         self.items.append(('data', data, pause_ms))
 
+    def add_data(self, data, pause_ms=1000):
+        """Headerless data block (flag #FF), as loaded by LD-BYTES from a machine-code loader."""
+        self.items.append(('data', _block(0xFF, data), pause_ms))
+
     def text(self, s):
         self.items.append(('text', s))
 

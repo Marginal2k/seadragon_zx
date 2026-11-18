@@ -1,31 +1,22 @@
-# Tape layout (TZX / TAP), in recording order.
+# Tape layout (.tap), in recording order.
 #
-#   name      type  start   pause   source
+#   type  name      start          source                    only
 #
-# type   B = BASIC program (.bas text; may carry !autostart / !vars directives)
-#        C = code block, start = address written to the header
-# pause  silence after the data block, ms (headers are always followed by 1000 ms)
-# source prefixes are the same as in platform/trdos/disk.txt
-#
-# "@gs:m" / "@gs:s" expand to the General Sound module / sample parts.
-# "!text <words>" inserts a TZX text description block.
+# type   B = BASIC program with header, C = code with header,
+#        D = headerless data block read by the machine-code loader (name/start: -)
+# only   gs / nogs: the line goes only to SeaDragon_GS.tap / SeaDragon.tap;
+#        main: the main block, its 4K chunk under the loader is recorded last
+# {SYMBOL} values come from the assembled symbol table; "@gs" = all GS data parts.
+# D blocks are cut into TAPE_CHUNK pieces; their order must match src/loader/Loader.asm.
 
-# --- side A: General Sound loader and data
-SEADRAGG  B     -       1000    platform/tape/boot_gs.bas
-seadrag1  C     16384   1000    assets/screens/Loading.scr
-seadrag2  C     25200   1000    bin:seadrag2.C
-@gs:m     C     26000   1000
-@gs:s     C     0       5000
-
-!text SIDE B
-
-# --- side B: the game.  boot_old.bas is a second copy of the loader left by
-# the author on the original tape (LOAD "" picks up the first one).
-SEADRAGN  B     -       1000    platform/tape/boot.bas
-SEADRAGN  B     -       1000    platform/tape/boot_old.bas
-seadrag3  C     16384   1000    assets/screens/Loading.scr
-seadrag4  C     49152   1000    bin:seadrag4.C
-seadrag5  C     49152   1000    bin:seadrag5.C
-seadrag6  C     49152   1000    bin:seadrag6.C
-seadrag7  C     49152   1000    bin:seadrag7.C
-seadrag8  C     24576   1000    bin:seadrag8.C
+B     SEADRAG   -              platform/tape/boot.bas
+C     SEADRAG   {LOADER_ORG}   bin:loader_tape.C         nogs
+C     SEADRAG   {LOADER_ORG}   bin:loader_tape_gs.C      gs
+D     -         -              assets/screens/Loading.scr
+D     -         -              bin:sd_gs.C               gs
+D     -         -              @gs                       gs
+D     -         -              bin:sd_p3.C
+D     -         -              bin:sd_p1.C
+D     -         -              bin:sd_p4.C
+D     -         -              bin:sd_p6.C
+D     -         -              bin:sd_main.C             main

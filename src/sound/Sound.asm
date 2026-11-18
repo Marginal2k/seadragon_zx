@@ -8,9 +8,8 @@ StopSoundEffectEvent ;{
 	ret z
 	xor a			;выбираем первый AY
 	ld (EnableAFXPlayer),a	;выключаем плеер
-	call aySelChip
-	;выключаем AY 
-	ld de,AFXX.Stop
+	;выключаем AY (выбор первого чипа - внутри, без прерываний)
+	ld de,AFXStopTS
 	ld a,(SoundEffectPage)
 	call ProcedureInPage
 	endif
@@ -112,12 +111,8 @@ PauseMusicEvent
 	ld (LastAYModulePtr),a
 	ld (EnableAYPlayer),a	;выключаем плеер
 	
-	;ld a,1	;выбираем второй AY
-	inc a	;==1
-	call aySelChip
-
-	;выключаем AY 
-	ld de,AYMusic.AYPlayer + 8
+	;выключаем AY (выбор второго чипа - внутри, без прерываний)
+	ld de,AYMusic.StopTS
 	ld a,(MusicPage)
 	jp ProcedureInPage
 	else

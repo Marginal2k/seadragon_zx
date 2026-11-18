@@ -309,13 +309,20 @@ SET_MODULE_VOLUME ;{
 	
 	include "lib/dzx0_standard.asm"
 
+;План закачки (генерирует build.py из assets/gs): для каждого звука
+;	db тип (0 - модуль, 1 - сэмпл), число частей
+;	на каждую часть: db "имя     C" (8+1 байт), dw длина файла
+;	db #FF - конец
+	include "GsPlan.asm"
+EndGsUploader
+
 	display "Длина GS Loader:", /D,  $-GSLoader
 	if $ > GENERAL_SOUND_LOADER_DATA
 		assert 0
 		display "Программы загрузчика перекрыла данные"
 	endif
 	
-	SAVEBIN "seadrag2.C",  GSLoader, $-GSLoader
+	SAVEBIN "sd_gs.C",  GSLoader, $-GSLoader
 
 EndGeneralSoundLoader	
 	endmodule

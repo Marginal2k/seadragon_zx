@@ -4,6 +4,22 @@
 	ifdef ENABLE_AY_MUSIC
 	include "lib/AYPlayer.asm"
 
+;Остановка музыки. Музыка играет на втором AY (TurboSound; на одном AY
+;выбор чипа игнорируется). Выбор чипа и запись в регистры не должны
+;разрываться прерыванием - в нём выбирается другой чип.
+StopTS
+	ld a,i			;P/V = IFF2
+	push af
+	di
+	ld bc,#FFFD
+	ld a,#FE		;второй AY
+	out (c),a
+	call AYPlayer + 8
+	pop af
+	ret po
+	ei
+	ret
+
 @AYModuleMain
 	incbin "music/ay/DasBoot_davos.pt3"
 	;incbin "Das boot_dia.pt3"

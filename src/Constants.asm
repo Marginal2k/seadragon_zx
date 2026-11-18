@@ -895,20 +895,18 @@ SCROLL_WINDOW_WIDTH		= 32
 SCROLL_WINDOW_HEIGHT		= 24
 
 GENERAL_SOUND_LOADER_START	= 25200
-GENERAL_SOUND_LOADER_DATA	= 26000
-BASIC_LOADER_DATA		= 23867
-SCREEN_LOADER_DATA		= 16384
+GENERAL_SOUND_LOADER_DATA	= #6700		;буфер части GS-данных (до 30000 байт)
+LOADER_ORG			= #B000		;машинный загрузчик (6-й 4K-кусок основного блока)
+CATALOG_BUFFER			= #BF00		;буфер сектора каталога TR-DOS
+REVEAL_PICTURE			= #8000		;загрузочная картинка для проявления
+REVEAL_WORK			= #9B00		;карта проявления (768 байт)
+TAPE_CHUNK			= 4096		;размер блока на ленте
 
 START_ORG			= #6000
 
 
-;seadrag1.C	GSLoader
-;seadrag2.C	Screen
-;seadrag3.C	AY_MUSIC_PAGE
-;seadrag4.C	AY_SOUND_PAGE
-;seadrag5.C	IO_PAGE
-;seadrag6.C	AY_MELODY_PAGE
-;seadrag7.C	DEFAULT_PAGE
+;файлы: sd_gs - GSLoader, sd_scr - картинка, sd_p3/p1/p4/p6 - страницы AY_MUSIC/AY_SOUND/IO/AY_MELODY,
+;sd_main - DEFAULT_PAGE + нижняя память (см. README)
 
 STRING_WELL_DONE_Y		= 15
 STRING_WELL_DONE_X		= 7

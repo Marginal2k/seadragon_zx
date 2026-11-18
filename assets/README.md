@@ -3,7 +3,7 @@
 Everything graphical is stored in editable form and converted to the binary data the game expects by
 `tools/gfx.py` (pure Python, no packages needed). `python build.py` runs the conversion automatically
 (`convert_assets()`, output in `build/gen/`, found by sjasmplus through `--inc=build/gen`); the result is
-byte-identical to the original 2010 data (`python build.py --verify`).
+byte-identical to the original 2010 data (checked with `python build.py --verify` at the git tag `release-2010`).
 
 | Kind | Source (edit this) | Generated binary (`build/gen/`) |
 |---|---|---|

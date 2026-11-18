@@ -10,11 +10,11 @@
 	include "Macros.asm"
 
 ;----------------------------------------------------------
-; General Sound uploader, runs once from the BASIC loader (seadrag2.C)
+; General Sound uploader, run by the loader before the game is loaded (sd_gs.C)
 	include "gsloader/GeneralSoundLoader.asm"
 
 ;----------------------------------------------------------
-; Main code, page DEFAULT_PAGE + low memory (seadrag8.C)
+; Main code, page DEFAULT_PAGE + low memory (sd_main.C)
 	page DEFAULT_PAGE
 
 	ORG START_ORG
@@ -147,8 +147,9 @@ FreeMem8
 	include "sound/AYMusic.asm"
 
 FreeMem6
+AYMusicPageEnd
 	display $, ' свободно ', /D,  65536 - FreeMem6, ' в конце страницы AY_MUSIC_PAGE'
-	SAVEBIN "seadrag4.C", #C000, $-#C000
+	SAVEBIN "sd_p3.C", #C000, $-#C000
 
 
 ;----------------------------------------------------------
@@ -158,8 +159,9 @@ FreeMem6
 	include "gfx/ScrollWindow.asm"
 
 FreeMem5
+AYSoundPageEnd
 	display $, ' свободно ', /D,  65536 - FreeMem5, ' в конце страницы AY_SOUND_PAGE'
-	SAVEBIN "seadrag5.C", #C000, $-#C000
+	SAVEBIN "sd_p1.C", #C000, $-#C000
 
 
 ;----------------------------------------------------------
@@ -168,8 +170,9 @@ FreeMem5
 	include "core/Finale.asm"	
 
 FreeMem2
+IOPageEnd
 	display $, ' свободно ', /D,  65536 - FreeMem2, ' в конце страницы IO_PAGE'
-	SAVEBIN "seadrag6.C", #C000, $-#C000
+	SAVEBIN "sd_p4.C", #C000, $-#C000
 
 
 ;----------------------------------------------------------
@@ -178,8 +181,9 @@ FreeMem2
 	include "sound/AYMelody.asm"
 
 FreeMem3
+AYMelodyPageEnd
 	display $, ' свободно ', /D,  65536 - FreeMem3, ' в конце страницы AY_MELODY_PAGE'
-	SAVEBIN "seadrag7.C", #C000, $-#C000	
+	SAVEBIN "sd_p6.C", #C000, $-#C000	
 
 
 ;----------------------------------------------------------
@@ -221,9 +225,33 @@ GameOverSuccessJump
 
 
 FreeMem7
+MainBlockEnd
 	display $, ' свободно ', /D,  65536 - FreeMem7, ' байт в конце страницы DEFAULT_PAGE'
 
-	SAVEBIN "seadrag8.C", START_ORG, $-START_ORG
+	SAVEBIN "sd_main.C", START_ORG, $-START_ORG
 
 	page DEFAULT_PAGE
 	SAVESNA "SeaDragon.sna", Start
+
+;----------------------------------------------------------
+; Machine-code loaders (one per medium), see loader/Loader.asm
+	DEFINE LOADER_TRDOS
+	module LoaderTrdos
+	include "loader/Loader.asm"
+	endmodule
+	SAVEBIN "loader_trdos.C", LoaderTrdos.LoaderStart, LoaderTrdos.LoaderEnd - LoaderTrdos.LoaderStart
+	UNDEFINE LOADER_TRDOS
+
+	DEFINE LOADER_TAPE
+	module LoaderTape
+	include "loader/Loader.asm"
+	endmodule
+	SAVEBIN "loader_tape.C", LoaderTape.LoaderStart, LoaderTape.LoaderEnd - LoaderTape.LoaderStart
+
+	DEFINE LOADER_TAPE_GS
+	module LoaderTapeGs
+	include "loader/Loader.asm"
+	endmodule
+	SAVEBIN "loader_tape_gs.C", LoaderTapeGs.LoaderStart, LoaderTapeGs.LoaderEnd - LoaderTapeGs.LoaderStart
+	UNDEFINE LOADER_TAPE_GS
+	UNDEFINE LOADER_TAPE

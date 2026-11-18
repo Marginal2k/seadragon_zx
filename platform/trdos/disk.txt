@@ -1,28 +1,25 @@
 # TR-DOS disk layout, in catalogue order.
 #
-#   name      type  start   source
+#   name      type  start               source
 #
-# type  B = BASIC program (source is a .bas text, tokenized at build time)
-#       C = code block, start = load address
-# source prefixes:
-#   bin:   binaries produced by sjasmplus   (build/bin)
-#   gs:    General Sound data parts          (build/gs, made from assets/gs)
-#   other  paths are relative to the repository root
+# type   B = BASIC program (.bas text, tokenized at build time)
+#        C = code block, start = load address
+# start and the .bas files may use {SYMBOL} / {SYMBOL+n} from the assembled
+# symbol table (build/SeaDragon.sym).
+# source prefixes:  bin: = build/bin (sjasmplus output),  otherwise a path from the repo root.
+# "@gs" expands to every General Sound data part (sdm01_0, sds01_0, sds02_0, sds02_1, ...).
 #
-# "@gs" expands to every General Sound part (m01_0, s01_0, s02_0, s02_1, ...),
-# all loaded at GENERAL_SOUND_LOADER_DATA by boot_gs.bas.
+# Only SEADRAG.B is run by the user (RUN "SEADRAG"); the machine-code loader
+# SEADRAG.C finds the other files by name, so their order does not matter and
+# the disk may hold other programs too.
 
-# --- loader with General Sound support: RUN "SEADRAGG"
-SEADRAGG  B     -       platform/trdos/boot_gs.bas
-seadrag1  C     16384   assets/screens/Loading.scr
-seadrag2  C     25200   bin:seadrag2.C
-@gs       C     26000
-
-# --- main loader: RUN "SEADRAGN" (also chained from SEADRAGG)
-SEADRAGN  B     -       platform/trdos/boot.bas
-seadrag3  C     16384   assets/screens/Loading.scr
-seadrag4  C     49152   bin:seadrag4.C
-seadrag5  C     49152   bin:seadrag5.C
-seadrag6  C     49152   bin:seadrag6.C
-seadrag7  C     49152   bin:seadrag7.C
-seadrag8  C     24576   bin:seadrag8.C
+SEADRAG   B     -                   platform/trdos/boot.bas
+SEADRAG   C     {LOADER_ORG}        bin:loader_trdos.C
+sd_scr    C     16384               assets/screens/Loading.scr
+sd_main   C     {START_ORG}         bin:sd_main.C
+sd_p3     C     49152               bin:sd_p3.C
+sd_p1     C     49152               bin:sd_p1.C
+sd_p4     C     49152               bin:sd_p4.C
+sd_p6     C     49152               bin:sd_p6.C
+sd_gs     C     {GENERAL_SOUND_LOADER_START}  bin:sd_gs.C
+@gs       C     {GENERAL_SOUND_LOADER_DATA}
