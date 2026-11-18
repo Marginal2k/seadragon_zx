@@ -295,7 +295,9 @@ def pack_trd(gs_parts, syms, truncate):
     for fields in read_layout(os.path.join(ROOT, 'platform', 'trdos', 'disk.txt'), syms):
         key, src = fields[0], fields[-1]
         if key == 'BASIC':
-            basic = read_basic(src, syms)[0]
+            basic, variables, autostart = read_basic(src, syms)
+            if variables:
+                sys.exit('error: %s: variables are not supported on disk' % src)
         elif key == 'LOADER':
             loader = read_file(src)
             if (len(loader) + 255) // 256 != syms['LOADER_TRDOS_SECTORS']:
@@ -306,10 +308,19 @@ def pack_trd(gs_parts, syms, truncate):
         else:
             place(int(key), read_file(src), src)
     loader += bytes(-len(loader) % 256)
-    tail = loader + bytes(data)
-    files = [trd.TrdFile('SEADRAG', 'B', basic, len(basic))]
-    for i in range(0, len(tail), 255 * 256):
-        files.append(trd.TrdFile('SEADRAG', str(i // (255 * 256)), tail[i:i + 255 * 256], 0))
+    # BASIC file as TR-DOS saves it with LINE: program, then #80 #AA and the autostart line
+    program = basic
+    if autostart is not None:
+        program += bytes([0x80, 0xAA, autostart & 0xFF, autostart >> 8])
+    program += bytes(-len(program) % 256)
+    # SEADRAG.B spans 255 sectors: TR-DOS loads only the BASIC part (its length field),
+    # #5CF4 then points right after it; the rest of the monoblock goes on in SEADRAG.0, .1, ...
+    block = program + loader + bytes(data)
+    first = 255 * 256
+    files = [trd.TrdFile('SEADRAG', 'B', block[:first], len(basic), length=len(basic))]
+    tail = block[first:]
+    for i in range(0, len(tail), first):
+        files.append(trd.TrdFile('SEADRAG', str(i // first), tail[i:i + first], 0))
     out = os.path.join(BUILD, 'SeaDragon.trd')
     open(out, 'wb').write(trd.build(files, truncate=truncate))
     return out
