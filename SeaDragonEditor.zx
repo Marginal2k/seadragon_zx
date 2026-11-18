@@ -1,0 +1,1648 @@
+	DEVICE ZXSPECTRUM48
+;setbp MAIN
+;bplist "C:/Unreal/user.bpt"
+	labelslist "D:/Andrew/system/unreal/user.l"
+
+	ORG 16384
+	INCTRD "SeaDragon.trd", "DOS.C"
+
+	include "Constants.zx"
+	include "Macros.zx"
+	
+	ORG #6000
+	DISPLAY "$ ", /D, $
+Start
+	ei
+	xor a
+	;out (254),a
+	ei
+	
+	xor a
+	out (254),a	
+	
+	ld de,#5801
+	ld bc,767
+	ld hl,#5800
+	ld a,1*8+2
+	ld (hl),a
+	ldir
+
+MainLoop ;{
+	XOR   A
+	LD    (23560),A
+	
+	halt
+	
+	call SETCUR
+		
+WaitKeys
+	call MKEY
+	call KMDRV
+	call MouseToCursor		
+	LD    A,(23560)   ;ожидание нажатия клавиши
+	and a
+	jr z,WaitKeys
+	
+	ld hl,MainLoop
+	push hl	;адрес возврата
+	
+	CP    #C3	;SS+S	
+	jp z,SaveLand
+	CP    #2C	;SS+N
+	jp z,LoadScreen
+	CP    #3D	;SS+L
+	jp z,LoadLand
+	CP #09
+	jp z,CursorRight
+	CP #08
+	jp z,CursorLeft
+	CP #0B
+	jp z,CursorUp
+	CP #0A
+	jp z,CursorDown
+	CP "0"
+	jp z,CursorFire
+	CP " "
+	jp z,CursorClear
+	CP "v"
+	jp z,PrnLandAtrWithoutClear
+	CP "n"
+	jp z,ShowHideScreen
+	CP "b"
+	jp z,PrnLandDataWithoutClear
+	CP "m"
+	jp z,ToggleAtrMode
+	CP "p"
+	jp z,RightStepAndPrn
+	CP "o"
+	jp z,LeftStepAndPrn
+	CP    #3B	;SS+P
+	jp z,LeftPage
+	CP    #22	;SS+O
+	jp z,RightPage
+	CP    #3F	;SS+C
+	jp z,SavePage
+	CP    #2f	;SS+V
+	jp z,RestorePage
+	
+	CP    #C9	;Insert
+	jp z,LeftInsertColumn
+	;CP    #0F	;Delete
+	;call z,LeftDeleteColumn
+	CP    #07	;~
+	jp z,RightInsertColumn
+	CP    #0C	;Backspace
+	jp z,RightDeleteColumn
+
+	CP    #3E	;SS+T
+	jp z,ExportTiles
+
+	CP    #3C	;SS+R
+	jp z,ExportSprites
+
+	CP    #C8	;SS+E
+	jp z,ExportLand
+
+	CP    #C6	;SS+Y
+	jp z,ReplaceLandAtr
+
+	CP    "1"
+	jp z,SetTileGroup
+	CP    "2"
+	jp z,SetTileGroup
+
+	CP    "5"
+	jp z,PrnPallette
+	
+	pop hl
+	jp MainLoop	
+;}
+
+;помечает правые стрип-тайлы, а то их на экране совсем не видно
+MarkStripTiles ;{
+	;ld b,%01010101
+	;ld b,#FF
+	ld b,4
+	ld a,(TilesSingle0+STRIP_TILE_RIGHT*SINGLE_TILE_SIZE)
+	xor b
+	ld (TilesSingle0+STRIP_TILE_RIGHT*SINGLE_TILE_SIZE),a
+
+
+	ld b,%00100100
+	;ld b,#FF
+	;ld b,4
+	ld a,(TilesSingle0+EMPTY_TILE_LEFT*SINGLE_TILE_SIZE+2)
+	xor b
+	ld (TilesSingle0+EMPTY_TILE_LEFT*SINGLE_TILE_SIZE+2),a
+
+;	ld a,(TilesSingle0+STRIP_TILE_RIGHT*SINGLE_TILE_SIZE+1)
+;	xor b
+;	ld (TilesSingle0+STRIP_TILE_RIGHT*SINGLE_TILE_SIZE+1),a
+;	
+;	ld a,(TilesSingle0+STRIP_TILE_RIGHT*SINGLE_TILE_SIZE+2)
+;	xor b
+;	ld (TilesSingle0+STRIP_TILE_RIGHT*SINGLE_TILE_SIZE+2),a
+
+;	ld a,(TilesSingle0+STRIP_TILE_RIGHT*SINGLE_TILE_SIZE+3)
+;	xor b
+;	ld (TilesSingle0+STRIP_TILE_RIGHT*SINGLE_TILE_SIZE+3),a
+
+
+	ld b,%01010101
+	ld a,(TilesDouble0+STRIP_TILE_SHAFT*DOUBLE_TILE_SIZE+0)
+	xor b
+	ld (TilesDouble0+STRIP_TILE_SHAFT*DOUBLE_TILE_SIZE+0),a
+	ld a,(TilesDouble0+STRIP_TILE_SHAFT*DOUBLE_TILE_SIZE+4)
+	xor b
+	ld (TilesDouble0+STRIP_TILE_SHAFT*DOUBLE_TILE_SIZE+4),a
+	
+
+
+	
+	ret
+;}
+
+;Устанавливает текущую группу тайлов. 
+;Номер текущего тайла ставит в 0
+;IN:	A - нажатая клавиша "1".."4"
+SetTileGroup ;{
+	sub "0"
+	and a
+	rla
+	rla
+	rla
+	rla
+	rla
+	ld (CurrentTile),a
+	call PrnCurrentTiles
+	xor a
+	ld (IsAtrMode),a
+	ret
+;}
+
+	macro MacroScrollLeft
+1	 	
+ 	ld c,255
+	ld d,h
+	ld e,l
+	inc l
+	dup 31
+	ldi
+	edup
+	djnz 1B
+	endm		
+		
+	macro MacroScrollRight
+1	 	
+ 	ld c,255
+	ld d,h
+	ld e,l
+	dec l
+	dup 31
+	ldd
+	edup
+	djnz 1B
+	endm		
+
+ScrollLeft ;{
+	ld hl,Land+32*2
+	ld b,20
+	MacroScrollLeft
+	ld hl,LandAtr+32*2
+	ld b,20
+	MacroScrollLeft	
+	ret
+;}
+
+ScrollRight ;{
+	ld hl,Land+32*2+32*20-1
+	ld b,20
+	MacroScrollRight
+	ld hl,LandAtr+32*2+32*20-1
+	ld b,20
+	MacroScrollRight	
+	ret			
+;}
+
+LeftColumnClear ;{
+	ld hl,Land+32*2
+	call ClearColumn
+	ld hl,LandAtr+32*2
+	call ClearColumn	
+	ret
+;}
+
+RightColumnClear ;{
+	ld hl,Land+32*2+31
+	call ClearColumn
+	ld hl,LandAtr+32*2+31
+	call ClearColumn	
+	ret
+;}
+
+;IN:адрес начала столбца в ландшафте
+ClearColumn ;{
+	ld b,20
+	ld de,32
+	xor a
+_1ClearColumn
+	ld (hl),a
+	add hl,de
+	djnz _1ClearColumn
+	ret
+;}
+
+;OUT:	CY - если нечего распаковывать
+LeftColumnDepack ;{
+	ld a,0
+	ld hl,LeftAtrPointer
+	ld de,GetAdrInLandAtr
+	ld bc,LeftAtrData
+	call LColumnDepack1
+	
+	ld a,0
+	ld hl,LeftPointer
+	ld de,GetAdrInLand
+	ld bc,LeftData
+	jr LColumnDepack1
+;}
+
+;OUT:	CY - если нечего распаковывать
+RightColumnDepack ;{
+	ld a,31
+	ld hl,RightAtrPointer
+	ld de,GetAdrInLandAtr
+	ld bc,RightAtrData
+	call RColumnDepack1
+	
+	ld a,31
+	ld hl,RightPointer
+	ld de,GetAdrInLand
+	ld bc,RightData
+	jr RColumnDepack1	
+;}
+
+;распаковывает текущий столбец
+;и смещается на следующий столбец изменяя все указатели
+;IN:	a - X столбца
+;	hl - адрес указателя на свободное место
+;	de - адрес процедуры для расчета адреса ячейки матирцы 32x24
+;	bc - адрес начала данных
+;OUT:	CY - если нечего распаковывать
+LColumnDepack1 ;{
+	ld (_4LColumnDepack+1),de
+	;проверим можно ли что нибудь распаковывать
+	;для этого сравним с адресом начала данных
+	;берем адрес данных
+	ld e,(hl)
+	inc hl
+	ld d,(hl)
+	ex de,hl	;de - адрес указателя
+	push hl
+	scf
+	sbc hl,bc
+	exx	;прячем de - адрес указателя
+	pop hl	;адрес свободного места
+	ret c
+		
+	ld d,a		;x
+	dec hl
+	ld a,(hl)	;количество в столбце
+	and a
+	jr z,_3LColumnDepack	;нет тайлов  в столбце
+
+	ld b,a
+_1LColumnDepack		
+	dec hl
+	ld e,(hl) ;y
+	dec hl
+	ld c,(hl);номер тайла
+
+_7LColumnDepack		
+	push de
+	push hl
+	push bc
+_4LColumnDepack	
+	call #0000	;GetAdrInLand ;hl
+	pop bc
+	ld (hl),c
+	pop hl
+	pop de
+	djnz _1LColumnDepack
+_3LColumnDepack
+	push hl
+	;сохраняем указатель		
+	exx
+	ex de,hl
+	pop de
+	ld (hl),d
+	dec hl
+	ld (hl),e
+	and a
+	ret
+;}
+
+
+;распаковывает текущий столбец не изменяя указателя
+;IN:	a - X столбца
+;	hl - адрес указателя на свободное место
+;	de - адрес процедуры для расчета адреса ячейки матирцы 32x24
+;	bc - адрес начала данных
+;OUT:	CY - если нечего распаковывать
+;	иначе 
+;	hl - адрес указателя на свободное место
+;	de - адрес свободного место
+RDepack ;{
+	ld (_4RDepack+1),de
+	;проверим можно ли что нибудь распаковывать
+	;для этого сравним с адресом начала данных
+	;берем адрес данных
+	ld e,(hl)
+	inc hl
+	ld d,(hl)
+	dec hl
+	ex de,hl	;de - адрес указателя
+	push hl
+	and a
+	sbc hl,bc
+	exx	;прячем de - адрес указателя
+	pop hl	;адрес свободного места
+	ccf
+	ret c
+		
+	ld d,a		;x
+	inc hl
+	ld a,(hl)	;количество в столбце
+	and a
+	jr z,_3RDepack	;нет тайлов  в столбце
+
+	ld b,a
+_1RDepack	
+	inc hl
+	ld e,(hl) ;y
+	inc hl
+	ld c,(hl);номер тайла
+
+_7RDepack		
+	push de
+	push hl
+	push bc
+_4RDepack	
+	call #0000	;GetAdrInLand ;hl
+	pop bc
+	ld (hl),c
+	pop hl
+	pop de
+	djnz _1RDepack
+_3RDepack
+	push hl
+	exx
+	ex de,hl
+	pop de
+	ret
+;}
+
+;распаковывает текущий столбец
+;и смещается на следующий столбец изменяя все указатели
+;IN:	a - X столбца
+;	hl - адрес указателя на свободное место
+;	de - адрес процедуры для расчета адреса ячейки матирцы 32x24
+;	bc - адрес начала данных
+;OUT:	CY - если нечего распаковывать
+RColumnDepack1 ;{
+	call RDepack
+	ret c
+	;сохраняем указатель		
+	ld (hl),e
+	inc hl
+	ld (hl),d
+	and a
+	ret	
+;}
+
+LeftColumnPack ;{
+	ld a,0
+	ld hl,LeftAtrPointer
+	ld de,GetAdrInLandAtr
+	call LColumnPack
+
+	ld a,0
+	ld hl,LeftPointer
+	ld de,GetAdrInLand
+	jr LColumnPack
+;}
+
+RightColumnPack ;{
+	ld a,31
+	ld hl,RightAtrPointer
+	ld de,GetAdrInLandAtr
+	call RColumnPack
+	
+	ld a,31
+	ld hl,RightPointer
+	ld de,GetAdrInLand
+	jr RColumnPack
+;}
+
+;запаковывает текущий столбец
+;и смещается на следующий столбец изменяя все указатели
+;IN:	a - X столбца
+;	de - адрес процедуры для расчета адреса ячейки матирцы 32x24
+;	hl - адрес указателя на свободное место
+LColumnPack ;{
+	ld (_3LColumnPack+1),de
+	ld e,(hl)
+	inc hl
+	ld d,(hl)	;de - адрес свободного места
+	push de
+	exx	;прячем hl - адрес указателя 
+	pop hl
+
+	ld b,0	;количество тайлов в столбце
+	ld d,a	;x
+	ld e,2	;y
+_1LColumnPack
+	push hl
+	push de
+	push bc
+_3LColumnPack	
+	call #0000	;GetAdrInLand	;hl
+	pop bc
+	pop de
+	ld a,(hl)
+	and a
+	pop hl
+	jr z,_2LColumnPack
+	
+	inc b
+	ld (hl),a
+	inc hl
+	ld (hl),e
+	inc hl
+_2LColumnPack
+	inc e
+	ld a,e
+	cp 24-2
+	jr nz,_1LColumnPack
+
+	;сохраняем подсчитанное количество
+	ld (hl),b
+	inc hl
+	
+	;сохраняем указатель
+	push hl
+	exx
+	pop de
+	;ex de,hl
+	ld (hl),d
+	dec hl
+	ld (hl),e
+	ret
+;}
+
+
+;запаковывает текущий столбец
+;и смещается на следующий столбец изменяя все указатели
+;IN:	a - X столбца
+;	de - адрес процедуры для расчета адреса ячейки матирцы 32x24
+;	hl - адрес указателя на свободное место
+RColumnPack ;{
+	ld (_3RColumnPack+1),de
+	ld e,(hl)
+	inc hl
+	ld d,(hl)	;de - адрес свободного места
+	push de
+	exx	;прячем hl - адрес указателя 
+	pop hl
+
+	ld b,0	;количество тайлов в столбце
+	ld d,a	;x
+	ld e,2	;y
+_1RColumnPack
+	push hl
+	push de
+	push bc
+_3RColumnPack	
+	call #0000	;GetAdrInLand	;hl
+	pop bc
+	pop de
+	ld a,(hl)
+	and a
+	pop hl
+	jr z,_2RColumnPack
+	
+	inc b
+	ld (hl),a
+	dec hl
+	ld (hl),e
+	dec hl
+_2RColumnPack
+	inc e
+	ld a,e
+	cp 24-2
+	jr nz,_1RColumnPack
+
+	;сохраняем подсчитанное количество
+	ld (hl),b
+	dec hl
+	
+	;сохраняем указатель
+	push hl
+	exx
+	pop de
+	;ex de,hl
+	ld (hl),d
+	dec hl
+	ld (hl),e
+	ret
+;}
+
+
+;восстанавливает экран из данных слева
+DepackScreen ;{
+	ld b,32
+_2DepackScreen
+	push bc
+	call ScrollLeft
+	call RightColumnClear
+	call RightColumnDepack
+	pop bc
+	djnz _2DepackScreen
+	ret
+;}
+		
+;упаковывает экран в данные слева		
+PackScreen ;{
+	ld b,32
+_1PackScreen
+	push bc
+	call RightColumnPack
+	call ScrollRight
+	pop bc
+	djnz _1PackScreen
+	ret
+;}
+
+;прыжок на экран влево
+LeftPage ;{
+	ld b,32
+_1LeftPage
+	push bc
+	call LeftStep
+	pop bc
+	djnz _1LeftPage
+	call PrnLand
+	ret
+;}		
+
+;прыжок на экран вправо
+RightPage ;{
+	ld b,32
+_1RightPage
+	push bc
+	call RightStep
+	pop bc
+	djnz _1RightPage
+	call PrnLand
+	ret
+;}
+
+;Шаг вправо
+;OUT:	CY - если не произошло шага
+RightStep ;{
+	call LeftColumnPack
+	call ScrollLeft
+	call RightColumnClear
+	call RightColumnDepack
+	push af
+	jr nc,_1RightStep
+	;взад
+	call ScrollRight
+	call LeftColumnClear
+	call LeftColumnDepack	
+_1RightStep
+	pop af
+	ret
+;}
+
+;Шаг влево
+;OUT:	CY - если не произошло шага
+LeftStep ;{
+	call RightColumnPack
+	call ScrollRight
+	call LeftColumnClear
+	call LeftColumnDepack
+	push af
+	jr nc,_1LeftStep
+	;взад
+	call ScrollLeft
+	call RightColumnClear
+	call RightColumnDepack	
+_1LeftStep
+	pop af
+	ret
+;}
+
+LeftStepAndPrn ;{
+	call LeftStep
+	call PrnLand
+	ret
+;}
+
+RightStepAndPrn ;{
+	call RightStep
+	call PrnLand
+	ret
+;}
+
+;вставляет столбец слева
+LeftInsertColumn ;{
+	call RightColumnPack
+	call ScrollRight
+	call LeftColumnClear
+	call PrnLand
+	ret
+;}
+
+;вставляет столбец справа
+RightInsertColumn ;{
+	call RightColumnPack
+	call RightStep
+	call RightColumnClear
+	call PrnLand
+	ret
+;}
+
+;удаляет столбец справа
+RightDeleteColumn ;{
+	call LeftStep
+	jr c,_1RightDeleteColumn
+	call RightColumnClear
+	call RightColumnDepack
+_1RightDeleteColumn
+	call PrnLand
+	ret
+;}
+
+ClearScreen ;{
+	di
+	ld (_1ClearScreen+1),sp
+	ld hl,0
+	ld sp,16384+6144
+	ld b,0
+	ld c,6144/256/2
+_2ClearScreen
+	push hl
+	djnz _2ClearScreen
+	dec c
+	jr nz,_2ClearScreen
+_1ClearScreen
+	ld sp,#0000
+	ei
+	jr ClearAtr
+	ret
+;}
+
+ClearAtr ;{
+	di
+	ld (_1ClearAtr+1),sp
+	ld hl,#0707
+	ld sp,16384+6144+768
+	ld b,128
+	ld c,2
+_2ClearAtr
+	push hl
+	djnz _2ClearAtr
+	dec c
+	jr nz,_2ClearAtr
+_1ClearAtr
+	ld sp,#0000
+	ei
+	ret
+;}
+
+PrnLand ;{
+	;проверим режим
+	ld a,(IsAtrMode)
+	or a
+	jp z,PrnLandData
+	jp PrnLandAtr
+;}
+
+;печать всей видимой части ландшафта что распакована в Land
+PrnLandData	;{
+	call ClearScreen
+PrnLandDataWithoutClear	
+	ld e,0	;y
+_2PrnLandData
+	ld d,0	;x
+_1PrnLandData
+	push de		
+	call GetAdrInLand ;hl
+	ld a,(hl)	;номер тайла
+	pop de
+	push de
+
+	push af
+	call GetAdrScreenZnak ;de
+	pop af
+	
+	and a
+	call nz,PrnTile
+
+	pop de
+	inc d
+	ld a,d
+	cp 32
+	jr nz,_1PrnLandData
+	inc e
+	ld a,e
+	cp 22
+	jr nz,_2PrnLandData
+	ret
+;}
+
+;печать всей видимой части ландшафта что распакована в LandAtr
+PrnLandAtr	;{
+	call ClearScreen
+PrnLandAtrWithoutClear	
+	ld e,0	;y
+_2PrnLandAtr
+	ld d,0	;x
+_1PrnLandAtr
+	push de		
+	call GetAdrInLandAtr ;hl
+	ld a,(hl)	;номер тайла
+	pop de
+	push de
+
+	and a
+	call nz,PrnColorSymbol
+
+	pop de
+	inc d
+	ld a,d
+	cp 32
+	jr nz,_1PrnLandAtr
+	inc e
+	ld a,e
+	cp 22
+	jr nz,_2PrnLandAtr
+	ret
+;}
+
+;возвращает адрес ячейки в видимой части ландшафта что распакована в Land
+;IN:	hl - (начало данных ландшафта за минусом #5800
+;OUT:	HL
+GetAdrInLand ;{
+	call GetAdrAtr ;bc
+	ld hl,Land-#5800
+	add hl,bc
+	ret
+;}
+
+;возвращает адрес ячейки в видимой части ландшафта что распакована в LandAtr
+;OUT:	HL
+GetAdrInLandAtr ;{
+	call GetAdrAtr ;bc
+	ld hl,LandAtr-#5800
+	add hl,bc
+	ret
+;}
+
+;возвращает адрес данных тайла
+;IN:	A - номер тайла
+;OUT:	HL
+GetAdrTile ;{
+	ld b,a
+	and %11100000
+	cp 1*32
+	jr nz,_1GetAdrTile
+	ld hl,TilesSingle0
+	ld de,SINGLE_TILE_SIZE
+	jr _3GetAdrTile
+_1GetAdrTile
+	cp 2*32
+	jr nz,_6GetAdrTile
+	ld hl,TilesDouble0
+	ld de,DOUBLE_TILE_SIZE
+	jr _3GetAdrTile
+
+_6GetAdrTile
+	ld hl,EmptyTile
+	ret
+	
+_3GetAdrTile
+	ld a,b
+	and %00011111
+	ret z
+	ld b,a
+_2GetAdrTile
+	add hl,de
+	djnz _2GetAdrTile
+	ret
+;}
+
+
+;показывает картинку/ландшафт
+ToggleAtrMode ;{
+	ld a,(IsAtrMode)
+	cpl
+	ld (IsAtrMode),a
+	jp PrnLand
+;}
+
+;показывает картинку/ландшафт
+ShowHideScreen ;{
+	ld a,(ScreenMode)
+	cpl
+	ld (ScreenMode),a
+	and a	
+	jr z,_2ShowHideScreen
+	ld hl,Screen
+	ld de,16384
+	ld bc,6144
+	ldir
+	call PrnCurrentTiles	
+	jr _1ShowHideScreen
+_2ShowHideScreen
+	call PrnLand
+	call PrnCurrentTiles	
+_1ShowHideScreen
+	ret
+;}		
+	
+;если двинули мышью
+MouseToCursor ;{
+		ld de,(OldMouseX)
+		ld hl,(X_COORD) ;h - y l - x
+		ld (OldMouseX),hl
+		ld a,h
+		cp d
+		jr z,_1MouseToCursor
+		rra
+		rra
+		rra
+		and %0011111
+		cp 24
+		jr c,_2MouseToCursor
+		ld a,23
+_2MouseToCursor		
+		ld (CursorY),a
+		ld a,1
+		LD    (23560),a
+_1MouseToCursor
+		ld a,l
+		cp e
+		jr z,_3MouseToCursor
+		rra
+		rra
+		rra
+		and %0011111
+		ld (CursorX),a
+		ld a,1
+		LD    (23560),a
+_3MouseToCursor
+		ld a,(FIRE)
+		and %00000010
+		jr z,_4MouseToCursor
+		ld a,"0"
+		LD    (23560),a
+_4MouseToCursor
+		ld a,(FIRE)
+		and %00000001
+		jr z,_5MouseToCursor
+		ld a," "
+		LD    (23560),a
+_5MouseToCursor		
+		ret
+;}		
+	
+CursorRight ;{
+	ld hl,(CursorYX)
+	inc h
+	ld a,h
+	cp 32
+	jr z,_2CursorRight
+_1CursorRight		
+	ld (CursorYX),hl
+_2CursorRight
+	call SETCUR
+	ret
+;}
+
+CursorLeft ;{
+	ld hl,(CursorYX)
+	dec h
+	ld a,h
+	cp -1
+	jr z,_2CursorRight
+	jr _1CursorRight
+;}
+
+CursorUp ;{
+	ld hl,(CursorYX)
+	dec l
+	ld a,l
+	cp -1
+	jr z,_2CursorRight
+	jr _1CursorRight
+;}
+
+CursorDown ;{
+	ld hl,(CursorYX)
+	inc l
+	ld a,l
+	cp 24
+	jr z,_2CursorRight
+	jr _1CursorRight
+;}
+
+CursorFire ;{
+	ld a,(CursorY)
+	cp 22
+	jp c,_7CursorFire
+	;проверим режим
+	ld a,(IsAtrMode)
+	or a
+	jr z,_8CursorFire
+	
+	;устанавливаем текущий атрибут
+	ld a,(CurrentAtr)
+	ld b,a
+	;вычисляем цвет
+	ld a,(CursorX)
+	cp 8
+	jr c,_13CursorFire	;цвет
+	jr z,_11CursorFire	;яркость
+	cp 9
+	ret nz
+	
+	;мерцание
+	ld a,(CursorY)
+	cp 22
+	jr z,_10CursorFire	;взведение
+	;сброс
+	res 7,b
+	jr _9CursorFire
+	
+_10CursorFire	;взведение
+	set 7,b
+	jr _9CursorFire
+	
+	;яркость
+_11CursorFire	
+	ld a,(CursorY)
+	cp 22
+	jr z,_12CursorFire	;взведение
+	;сброс
+	res 6,b
+	jr _9CursorFire
+	
+_12CursorFire	;взведение
+	set 6,b
+	jr _9CursorFire
+		
+	;цвет	
+_13CursorFire	
+	ld a,(CursorY)
+	cp 22
+	jr z,_14CursorFire	;ink
+	;paper
+	ld a,(CurrentAtr)
+	and %11000111
+	ld b,a
+	ld a,(CursorX)
+	and a
+	rla
+	rla
+	rla
+	or b
+	jr _15CursorFire
+	
+_14CursorFire	;ink
+	ld a,(CurrentAtr)
+	and %11111000
+	ld b,a
+	ld a,(CursorX)
+	or b
+	jr _15CursorFire
+
+_9CursorFire
+	ld a,b
+_15CursorFire	
+	ld (CurrentAtr),a
+	ret
+	
+_8CursorFire	;устанавливаем текущий тайл
+	ld a,(CurrentTile)
+	and %11100000
+	cp 1*32
+	jr nz,_3CursorFire
+	ld hl,XNumberSingle
+	ld b,SINGLE_TILES_COUNT*2
+	jr _2CursorFire
+_3CursorFire
+	cp 2*32
+	jr nz,_6CursorFire
+	ld hl,XNumberDouble
+	ld b,DOUBLE_TILES_COUNT*2
+	jr _2CursorFire
+
+_6CursorFire
+	ld hl,XNumberSingle
+
+_2CursorFire
+	ld a,(CursorX)
+	ld e,a
+	ld d,0
+	add hl,de
+	ld c,(hl)	;получаили номер тайла в зависимости от X (0..31)
+	
+	ld a,(CursorY)
+	cp 23
+	jr nz,_1CursorFire
+	ld a,c
+	add a,b
+	ld c,a
+_1CursorFire
+	ld a,(CurrentTile)
+	and %11100000
+	or c
+	ld (CurrentTile),a
+	ret
+	
+_7CursorFire	
+	;проверим режим
+	ld a,(IsAtrMode)
+	or a
+	jr z,SetTile
+	jr SetColor
+;}		
+
+CursorClear ;{
+	ld a,(CursorY)
+	cp 22
+	;ld a,b
+	ret nc
+	;проверим режим
+	ld a,(IsAtrMode)
+	or a
+	jr z,ClearTile
+	jr ClearColor	
+;}		
+
+;взводит ячейку в видимой части ландшафта что распакована в Land в тайл CurrentTile
+SetTile ;{
+	ld de,(CursorYX)
+	call GetAdrInLand
+	ld a,(CurrentTile)
+	ld (hl),a
+	
+	ld de,(CursorYX)
+	call GetAdrScreenZnak ;de
+
+	ld a,(CurrentTile)
+	call PrnTile
+	ret
+;}
+
+;взводит ячейку в видимой части ландшафта что распакована в Land в тайл CurrentTile
+SetColor ;{
+	;проверим на одинаковость цвета и бумаги
+	ld a,(CurrentAtr)
+	and %00000111
+	ld b,a
+	ld a,(CurrentAtr)
+	and %00111000
+	rra
+	rra
+	rra
+	xor b
+	ret z
+	
+	ld de,(CursorYX)
+	call GetAdrInLandAtr
+	ld a,(CurrentAtr)
+	call SAVECUR
+	ld (hl),a
+	ld de,(CursorYX)
+	call PrnColorSymbol
+	ret
+;}
+
+;очищает ячейку в видимой части ландшафта что распакована в Land
+ClearTile ;{
+	ld de,(CursorYX)
+	call GetAdrInLand
+	xor a
+	ld (hl),a		
+	
+	ld de,(CursorYX)
+	call GetAdrScreenZnak ;de
+	xor a
+	call PrnTile
+	ret
+;}
+
+;очищает ячейку в видимой части ландшафта что распакована в Land
+ClearColor ;{
+	ld de,(CursorYX)
+	call GetAdrInLandAtr
+	ld a,7	;+8
+	call SAVECUR
+	xor a
+	ld (hl),a		
+	ld de,(CursorYX)
+	call PrnColorSymbol
+	ret
+;}
+
+; Вывод курсора изменением байта атрибутов
+SETCUR	;{
+	call RESCUR
+
+	; Вычисляем адрес атрибутов знакоместа и заносим
+	call NEWCUR
+	ld a,(CurrentAtr)
+	set 7,a
+	LD    (bc),A
+	RET
+;}
+
+; Удаление курсора восстановлением байта атрибутов
+RESCUR ;{
+	ld hl,(CursorOldAdrScreen)
+	ld a,(CursorOldScreenColor)
+	ld (hl),a
+	ret
+;}
+
+NEWCUR	;{
+	ld de,(CursorYX)
+	call GetAdrAtr	;bc
+	ld a,(bc)
+	ld (CursorOldAdrScreen),bc
+SAVECUR
+	ld (CursorOldScreenColor),a
+	ret
+;}
+
+;печать тайла A в адресе экрана de
+PrnTile ;{
+	push de
+	push af
+	call GetAdrTile	;hl
+	pop af
+	pop de
+	and %11100000	;выделяем группу
+	cp 1*32
+	jr nz,_1PrnTile
+	jp PrnSingleTile
+_1PrnTile
+	cp 2*32
+	jr nz,_4PrnTile
+	jp PrnDoubleTile
+
+_4PrnTile
+	jp PrnSingleTile
+;}
+
+;печать 1 тайла hl в адресе экрана de
+PrnSingleTile ;{
+	dup 4
+	ld a,(hl)
+	inc l
+	ld (de),a
+	inc d
+	ld (de),a
+	inc d
+	edup	
+	ret
+;}
+
+;печать 1 тайла hl в адресе экрана de
+PrnDoubleTile ;{
+	ld c,d
+	dup 4
+	ld a,(hl)
+	inc l
+	ld (de),a
+	inc d
+	ld (de),a
+	inc d
+	edup	
+	ld a,e
+	and #1F
+	cp #1F
+	ret z
+	ld d,c
+	inc e
+	dup 4
+	ld a,(hl)
+	inc l
+	ld (de),a
+	inc d
+	ld (de),a
+	inc d
+	edup	
+	ret
+;}
+
+;печатает текущую группу тайлов внизу экрана
+PrnCurrentTiles ;{
+	XOR   A
+	CALL  8859
+	LD    A,68
+	LD    (23693),A
+	LD    A,0
+	CALL  5633
+	
+	LD    A,68
+	LD    (23693),A	
+	LD    DE,EmptyStr
+	LD    BC,EndEmptyStr - EmptyStr
+	CALL  8252
+
+	ld a,(CurrentTile)
+	and %11100000
+	cp 1*32
+	jr nz,_4PrnCurrentTiles
+	ld c,SINGLE_TILES_COUNT*4
+	ld b,1*32	;номер тайла
+	ld h,SINGLE_TILE_WIDTH-1
+	jr _8PrnCurrentTiles
+_4PrnCurrentTiles	
+	cp 2*32
+	jr nz,_7PrnCurrentTiles
+	ld c,DOUBLE_TILES_COUNT*4
+	ld b,2*32	;номер тайла 
+	ld h,DOUBLE_TILE_WIDTH-1
+	jr _8PrnCurrentTiles
+
+_7PrnCurrentTiles	
+	ld c,SINGLE_TILES_COUNT*4
+	ld b,#00	;номер тайла 
+	ld h,SINGLE_TILE_WIDTH-1
+
+_8PrnCurrentTiles	
+	ld d,0
+	ld e,22
+	;ld c,SINGLE_TILES_COUNT*4	;всего тайлов
+_1PrnCurrentTiles
+	push hl
+	push de
+	push bc
+
+	call GetAdrScreenZnak ;de
+	pop af
+	push af
+	call PrnTile
+
+	pop bc
+	pop de
+	pop hl
+	inc b
+	
+	ld a,b
+	and %00011111
+	add a,a
+	cp c
+	jr nz,_2PrnCurrentTiles
+	ld d,0
+	inc e
+	jr _3PrnCurrentTiles
+_2PrnCurrentTiles	
+	ld a,d
+	add a,h
+	ld d,a
+_3PrnCurrentTiles
+	ld a,b
+	and %00011111
+	ret z
+	cp c
+	jr nz,_1PrnCurrentTiles
+	ret
+;}
+
+
+;печатает палитру внизу экрана
+PrnPallette ;{
+	XOR   A
+	CALL  8859
+	LD    A,68
+	LD    (23693),A
+	LD    A,0
+	CALL  5633
+	
+	LD    A,68
+	LD    (23693),A	
+
+	LD    DE,EmptyStr
+	LD    BC,EndEmptyStr - EmptyStr
+	CALL  8252
+
+	LD    DE,PaletteStr
+	LD    BC,EndPaletteStr - PaletteStr
+	ld a,255
+	ld (IsAtrMode),a
+	CALL  8252
+	ret
+;}
+
+;IN:	de - xy
+;	a - атрибут
+PrnColorSymbol ;{
+	push de
+	push af
+	call GetAdrAtr	;bc
+	pop af
+	pop de
+	or a
+	push af
+	jr nz,_3PrnColorSymbol
+	ld a,7	;+8
+_3PrnColorSymbol	
+	ld (bc),a
+	
+	call GetAdrScreenZnak	;de
+	pop af
+	ld hl,EmptyTile
+	or a
+	jr z,_2PrnColorSymbol
+	ld hl,ColorSymbol
+_2PrnColorSymbol
+
+	ex de,hl
+	ld b,8
+_1PrnColorSymbol
+        ld a,(de)       ;7
+        ;xor (hl)        ;7
+        ld (hl),a       ;7	
+        inc h
+        inc de
+	djnz _1PrnColorSymbol
+	ret
+;}
+
+		DISPLAY "$ ", /D, $
+		
+	
+	include "Common.zx"
+	include "MouseDrv.zx"
+	include "SaveObj4.zx"
+	;include "Control.zx"
+	include "SprTiles.zx"
+	include "SprObjec.zx"
+	include "TilesMake.zx"
+	include "LoadSave.zx"
+
+	display $, ' свободно ', /D, 256 - low $, ' байт перед Tiles'
+	ALIGN 256
+Tiles ;{
+TilesSingle0	ds 256,0
+TilesSingle1	ds 256,0
+TilesSingle2	ds 256,0
+TilesSingle3	ds 256,0
+TilesSingle4	ds 256,0
+TilesSingle5	ds 256,0
+TilesSingle6	ds 256,0
+TilesSingle7	ds 256,0
+
+TilesDouble0	ds 256,0
+TilesDouble1	ds 256,0
+TilesDouble2	ds 256,0
+TilesDouble3	ds 256,0
+TilesDouble4	ds 256,0
+TilesDouble5	ds 256,0
+TilesDouble6	ds 256,0
+TilesDouble7	ds 256,0
+EndTiles
+;}
+
+;матрица 32x24 ландшафта, что виден на экране
+Land		ds 768, 0
+LandAtr		ds 768, 0
+
+EmptyTile	ds 8,0
+ColorSymbol	db %00000000
+		db %01111110
+		db %01000000
+		db %01000000
+		db %01000000
+		db %01000000
+		db %01111110
+		db %00000000
+
+ControlState		db 0	
+ControlByteOld		db 0	
+ControlByte		db 0
+
+;Биты 0..4 - номер тайла
+;Биты 5..7 - группа тайла
+CurrentTile		db 0
+
+CurrentAtr	db 4
+
+OldMouseX	db 0
+OldMouseY	db 0
+
+CursorYX
+CursorY	db 0
+CursorX	db 0
+;CursorOldYX	dw 0
+
+CursorOldScreenColor	db 0
+CursorOldAdrScreen	dw 0
+
+ScreenMode	db 0
+IsAtrMode	db 0	;если не 0, то режим ввода атрибутов
+
+;SavedIY		dw 0
+;LastKeyboard	db 0
+
+;LastCharAddr	db 0
+;формат 
+;0 - количество в столбце
+;1 - номер тайла
+;2 - координата Y в столбце
+LeftData	ds 5000,0
+RightData	db 0
+		db 0
+;указывает на свободное место
+LeftPointer	dw LeftData
+RightPointer	dw RightData
+
+TempPointer	dw 0
+
+;формат 
+;0 - количество в столбце
+;1 - атрибут
+;2 - координата Y в столбце
+LeftAtrData	ds 4000,0
+RightAtrData	db 0
+		db 0
+;указывает на свободное место
+LeftAtrPointer	dw LeftAtrData
+RightAtrPointer	dw RightAtrData
+
+
+EmptyStr   DEFB  22,0,0,16,2,17,1
+		ds 32*2," "
+EndEmptyStr
+
+PaletteStr	db 22,0,0,19,0,18,0
+		db 17,0," ", 17,1," ", 17,2," ", 17,3, " ", 17,4," ",17,5," ",17,6," ",17,7," ", 16,3,19,1,"B",18,0,"F",18,0,17,1,16,7," - Ink  "
+		db 22,1,0,19,0,18,0
+		db 17,0," ", 17,1," ", 17,2," ", 17,3, " ", 17,4," ",17,5," ",17,6," ",17,7," ", 16,3,19,0,"B",18,0,"F", 17,1,16,7," - Paper"
+EndPaletteStr
+
+
+
+;номер тайла в зависимости от X
+XNumberSingle
+	db	0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10,11,12,13,14,15
+	db	16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
+XNumberDouble
+	db	0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7
+	db	8,8,9,9,10,10,11,11,12,12,13,13,14,14,15,15
+
+
+;значение атрибута тайла в зависимости от его номера
+;формат:
+;0 - значение атрибута левого края (если #FF, то нет атрибута)
+;1 - приращение X для правого края 
+;2 - значение атрибута правого края (если #FF, то нет атрибута)
+;4 - (резерв)
+XAtrSingle ;{
+	db	COLOR_OF_LEFT_EDGE, 0, #FF, 0
+	db	COLOR_OF_LEFT_EDGE, 0, #FF, 0
+	db	COLOR_OF_LEFT_EDGE, 0, #FF, 0
+	db	COLOR_OF_LEFT_EDGE, 0, #FF, 0
+	db	COLOR_OF_LEFT_EDGE, 0, #FF, 0
+	db	COLOR_OF_LEFT_EDGE, 0, #FF, 0
+	db	COLOR_OF_LEFT_EDGE, 3, COLOR_OF_RIGHT_EDGE, 0
+	db	COLOR_OF_LEFT_EDGE, 0, #FF, 0
+
+	db	#FF, 2, COLOR_OF_RIGHT_EDGE, 0
+	db	#FF, 2, COLOR_OF_RIGHT_EDGE, 0
+	db	#FF, 2, COLOR_OF_RIGHT_EDGE, 0
+	db	#FF, 2, COLOR_OF_RIGHT_EDGE, 0
+	db	#FF, 2, COLOR_OF_RIGHT_EDGE, 0
+	db	#FF, 2, COLOR_OF_RIGHT_EDGE, 0
+	db	#FF, 2, COLOR_OF_RIGHT_EDGE, 0
+	db	#FF, 2, COLOR_OF_RIGHT_EDGE, 0
+
+	db	COLOR_OF_LEFT_EDGE, 0, #FF, 0
+	db	COLOR_OF_LEFT_EDGE, 0, #FF, 0
+	db	COLOR_OF_LEFT_EDGE, 0, #FF, 0
+	db	COLOR_OF_LEFT_EDGE, 0, #FF, 0
+	db	COLOR_OF_LEFT_EDGE, 0, #FF, 0
+	db	COLOR_OF_LEFT_EDGE, 0, #FF, 0
+	db	COLOR_OF_LEFT_EDGE, 3, COLOR_OF_RIGHT_EDGE, 0
+	db	COLOR_OF_LEFT_EDGE, 0, #FF, 0
+
+	db	#FF, 2, COLOR_OF_RIGHT_EDGE, 0
+	db	#FF, 2, COLOR_OF_RIGHT_EDGE, 0
+	db	#FF, 2, COLOR_OF_RIGHT_EDGE, 0
+	db	#FF, 2, COLOR_OF_RIGHT_EDGE, 0
+	db	#FF, 2, COLOR_OF_RIGHT_EDGE, 0
+	db	COLOR_OF_LEFT_EDGE, 0, #FF, 0
+	db	COLOR_OF_LEFT_EDGE, 0, #FF, 0
+	db	COLOR_OF_LEFT_EDGE, 0, #FF, 0
+;}	
+XAtrDouble
+	dup 2
+		db	COLOR_OF_LEFT_EDGE, 0, #FF, 0
+		db	COLOR_OF_LEFT_EDGE, 0, #FF, 0
+		db	COLOR_OF_LEFT_EDGE, 0, #FF, 0
+		db	COLOR_OF_LEFT_EDGE, 3, COLOR_OF_RIGHT_EDGE, 0
+		db	#FF, 0, #FF, 0
+	
+		db	#FF, 3, COLOR_OF_RIGHT_EDGE, 0
+		db	#FF, 3, COLOR_OF_RIGHT_EDGE, 0
+		db	#FF, 3, COLOR_OF_RIGHT_EDGE, 0
+		db	COLOR_OF_LEFT_EDGE, 3, COLOR_OF_RIGHT_EDGE, 0
+		db	COLOR_OF_LEFT_EDGE, 3, COLOR_OF_RIGHT_EDGE, 0
+	edup
+
+
+Flags
+		db 0
+
+ScreenTable
+		include "TableBeg.zx"	
+;TableEnd
+;		include "TableEnd.zx"	
+;TableAtrBeg
+;		include "TableAtrBeg.zx"	
+;TableAtrEnd
+;		include "TableAtrEnd.zx"	
+
+
+	DISPLAY "Свободно до свободного места ", /D, FreeSpace - $, " байт"	
+;Буфер свободного пространства для различных преобразований:
+	org #C000
+FreeSpace
+SourceTiles
+SourceObjectSprites
+
+	if (SourceTiles-Tripl00)
+		assert 0
+		DISPLAY "ERROR!"
+		DISPLAY "Спрайты тайлов начинаются не в ",SourceTiles, " а в ", Tripl00
+		DISPLAY "Откройте файл SprTiles.zx и установите Tripl00 EQU ",SourceTiles
+	endif
+	if (SourceObjectSprites-subma0)
+		assert 0
+		DISPLAY "ERROR!"
+		DISPLAY "Спрайты объектов начинаются не в ",SourceObjectSprites, " а в ", subma0
+		DISPLAY "Откройте файл SprObjec.zx и установите subma0 EQU ",SourceObjectSprites
+	endif
+
+
+;выходной формат хранится по строкам
+;формат для одной строки:
+;0 - (резерв) под адрес (low) процедуры печати тайла
+;1 - X тайла в ландшафте
+;2 - (резерв) под адрес экрана
+;3 - номер тайла с группой
+
+
+;0 - 
+;1 - резерв (под адрес процедуры)
+;2 - номер тайла
+;3 - координата X в столбце ландшафта (младший байт)
+;4,5 - резерв (под адрес экрана)
+;...
+;...
+;тоже для след строки
+;...
+;...
+;В начале файла хранятся 20 относительных указателей на начало всех 20 строк в куче
+Landscape
+InitialLineAtrPtrs
+InitialLinePtrs	ds NUMBER_OF_ZNAKOLINES*2, 0
+Landdata
+LanddataAtr
+
+
+SpriteData
+Screen	
+
+;формат нового формата хранения ландшафта:
+;0 - количество тайлов в столбце
+;1 - номер тайла
+;2 - координата Y в столбце
+
+
+FreeMem5
+
+FreeMem6
+
+
+FreeMem7
+
+	DISPLAY "Свободно в конце: ", /D, 65536-FreeMem7, " байт"	
+		
+	SAVESNA "D:/Andrew/system/unreal/qsave1.sna",Start

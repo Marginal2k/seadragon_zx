@@ -1,0 +1,101 @@
+	DEVICE ZXSPECTRUM48
+	labelslist "D:/Andrew/system/unreal/user.l"
+
+	include "Constants.zx"
+	include "Macros.zx"
+
+
+	ORG #6200
+Start
+
+	
+	ei
+	
+	LD    A,(23560)   ;ожидание нажатия клавиши
+
+
+	or a
+	jr z,Start
+
+	sub #30
+	ld h,high BeeperSoundEffects
+	ld l,a
+	ld l,(hl)
+	call sfxStart
+
+	xor a
+	LD    (23560),a
+	di
+
+_1Start
+	ld bc,330
+_2Start	
+	dec bc
+	ld a,b
+	or c
+	jr nz,_2Start
+
+	call sfxPlayer
+	
+	ld a,(sfxPlayer)
+	or a
+	jr z,_1Start
+	jr Start
+	
+	include "BeepFX.zx"
+
+
+
+	ALIGN 256
+BeeperSoundEffects	;таблица адресов звуков для каждого звукового события
+;звуковые события по порядку
+	db low sfxNone		;SOUND_EFFECT_EVENT_NONE			
+	db low sfxTorpedoLaunch	;SOUND_EFFECT_EVENT_TORPEDO_LAUNCH		
+	db low sfxExplosion	;SOUND_EFFECT_EVENT_MINE_EXPLOSION		
+	db low sfxGunFire	;SOUND_EFFECT_EVENT_GUN_FIRE			
+	db low sfxLaser		;SOUND_EFFECT_EVENT_AIR_ALARM			
+	db low sfxBombDrop	;SOUND_EFFECT_EVENT_BOMB_START			
+	db low sfxShield	;SOUND_EFFECT_EVENT_LAUNCHER_HIT		
+
+sfxExplosion
+	db %11001100
+	db %10001100
+	db %01001110
+	db %11010110
+	db %10110101
+	db %10101000
+	db %00101000
+	db %10010000
+	db %10000101
+	db %10001000
+	db %00010000
+	db %01000100
+	db %00000001
+sfxNone	
+	db 0
+sfxBombDrop
+	db %10101010
+	db %11001100
+	db %11110000
+	db 0
+sfxGunFire
+	db %10100000
+	db 0
+sfxTorpedoLaunch
+	db %10101010
+	db %10101010
+	db %10101010
+	db %10101010
+	db 0
+sfxLaser
+	db %01010110
+	db %10000111
+sfxShield
+	db %10000111
+	db %00001111
+
+	db %10000011
+	db %10110000
+	db 0
+
+	SAVESNA "D:/Andrew/system/unreal/qsave1.sna", Start

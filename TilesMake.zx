@@ -1,0 +1,224 @@
+;Создает тайлы из исходных спрайтов убирая каждую 2 строчку и налагая текстуру с огибающей
+;Исходные тайлы хранятся в формате FONT2, т.е. по знакоместам
+;после каждого байта данных идет маска, но в ней хранится не сама маска, а огибающая
+MakeTiles ;{
+	;берем спрайт
+	;двигаем на заданное количество пикселей
+	;берем данные спрайта, налагаем текстуру по AND
+	;налагаем огибующую по OR
+	;сохраняем в нужное место
+
+	;сначала создадим тайлы убрав каждую 2 строчку
+	;для этого 
+
+	;Единичные тайлы
+	ld de,BitsForRollSingleTiles
+	exx
+	ld de,TilesSingle0	;адрес назначения
+	ld c,SINGLE_TILE_WIDTH
+	ld hl,Singl	;указатель на группу тайлов 
+	ld b,SINGLE_TILES_COUNT*4	;счетчик количества тайлов
+	call MakeAndRollGroupTiles
+	
+	;Двойные тайлы
+	ld de,BitsForRollDoubleTiles
+	exx
+	ld de,TilesDouble0	;адрес назначения
+	ld c,DOUBLE_TILE_WIDTH
+	ld hl,Doubl	;указатель на группу тайлов 
+	ld b,DOUBLE_TILES_COUNT*4	;счетчик количества тайлов
+	call MakeAndRollGroupTiles
+
+	ret
+
+;}
+
+;Создает по адресу назначения проскроленные тайлы для всех 8 сдвигов
+;IN:	de - адрес назначения
+;	hl - указатель на группу тайлов 
+;	b - всего тайлов в группе
+;	c - количество столбцов в тайле
+;	de' - указатель на биты для забивания
+;OUT:	hl,bc - не измен.
+;	de - адрес след назнач.
+MakeAndRollGroupTiles ;{
+	ld a,8
+_1MakeAndRollGroupTiles
+	push af
+	push de
+	call MakeGroupTiles
+	pop de
+	inc d
+	push de
+	
+	exx
+	push de
+	exx
+	pop de
+	call RollGroupTiles
+	
+	pop de
+	pop af
+	dec a
+	jr nz,_1MakeAndRollGroupTiles
+	ret
+;}
+
+;IN:	de - адрес назначения
+;	hl - указатель на группу тайлов 
+;	b - всего тайлов в группе
+;	c - количество столбцов в тайле
+;OUT:	hl,bc - не измен.
+MakeGroupTiles	;{
+	push bc
+	push hl
+_1MakeGroupTiles
+	push bc
+	push de
+	ld e,(hl)
+	inc hl
+	ld d,(hl)	;de - адрес исходного спрайта
+	inc hl		;указатель на группу тайлов 
+	ex (sp),hl	;Взяли адрес назначения, а указатель поместили на стек
+	ex de,hl
+
+	ld b,c		;количество столбцов в тайле
+	call SaveTileOddLines
+	ex de,hl
+	ex (sp),hl	;адрес назначения поместили на стек, а взяли указатель
+	pop de		;адрес назначения
+
+	pop bc	
+	djnz _1MakeGroupTiles
+	pop hl
+	pop bc
+	ret
+;}
+
+	MACRO SaveTileByte pTEXTURE
+	ld a,(hl)	;данные тайла
+	inc hl
+	ifdef USE_TEXTURE_FOR_TILES
+	and pTEXTURE
+	endif
+	ifdef USE_ENVELOPE_FOR_TILES
+	or (hl)		;огибающая
+	endif
+	inc hl		
+	ld (de),a
+	inc de
+
+	inc hl		;пропускаем четную линию
+	inc hl		;пропускаем четную линию	
+	ENDM
+	
+	
+;сохраняет тайл по адресу налагая огибающую
+;IN:	b -  количество столбцов в тайле
+;	de - адрес назначения куда будет сохранятся тайл
+;	hl - адрес исходного спрайта
+;OUT:	de - след. адрес назначения
+SaveTileOddLines ;{
+	SaveTileByte TEXTURE0
+	SaveTileByte TEXTURE1
+	SaveTileByte TEXTURE2
+	SaveTileByte TEXTURE3
+
+	djnz SaveTileOddLines
+	ret
+;}
+
+;Скроллирует группу спрайтов вправо на 1 пиксель
+;IN:	hl - указатель на группу тайлов 
+;	b - всего тайлов в группе
+;	c - количество столбцов в тайле
+;	de - указатель на биты для забивания
+;OUT:	bc,hl - не измен
+RollGroupTiles ;{
+	push bc
+	push hl
+_2RollGroupTiles
+	ld a,(de)
+	inc de
+	and a
+	jr z,_1RollGroupTiles
+	scf
+_1RollGroupTiles	
+	push de
+	ld e,(hl)
+	inc hl
+	ld d,(hl)
+	inc hl
+	push hl
+	ex de,hl
+	push bc
+	call RollTile
+	pop bc
+	pop hl
+	pop de
+	djnz _2RollGroupTiles
+	pop hl
+	pop bc
+	ret
+;}
+
+;Скроллирует исходный спрайт тайла вправо на 1 пиксель
+;маска забивается всегда 0
+;IN:	c - количество столбцов в тайле
+;	FLAGS - CY чем забивать (0 или 1)
+;	hl - адрес тайла
+RollTile ;{
+	push de
+	ld de,16
+	ld b,8	;в спрайте 8 линий
+_2RollTile
+	push bc
+
+	;данные забиваем нужным значением
+	push af
+	push hl
+	ld b,c
+	call RollTileLine
+	pop hl
+
+	inc hl
+
+	;скроллируем линию огибающей забивая 0
+	push hl
+	ld b,c
+	and a
+	call RollTileLine
+	pop hl
+
+	inc hl
+
+	pop af
+	pop bc
+	djnz _2RollTile	;скроллируем след. линию
+	pop de
+	ret
+;}
+
+;IN	hl - адрес линии что скроллируется
+;	de - количество байтов на 1 знак (вместе с маской)
+;	b - число столбцов спрайта
+;	CY - чем забивать
+RollTileLine ;{
+	rr (hl)
+	push af
+	add hl,de	;встали на след знак
+	pop af
+	djnz RollTileLine	;на флаги не влияет
+	ret
+;}
+
+;Таблица на каждый номер тайла
+;чем забивается слева при скроллировании (0 или 1) 
+BitsForRollSingleTiles ;{
+	db 0,0,0,0,0,0,0,1, 1,1,1,1,1,1,1,1
+	db 0,0,0,0,0,0,0,1, 1,1,1,1,1,1,1,1
+BitsForRollDoubleTiles
+	db 0,0,0,0,1, 1,1,1,0,0
+	db 0,0,0,0,1, 1,1,1,0,1
+;}
+

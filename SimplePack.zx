@@ -1,0 +1,51 @@
+;упаковка простым повторением повторяющихся символов
+;IN:	HL-источник
+;		DE-назначение
+;		BC-длина	
+;OUT:	DE - адрес окончания (след. за терминатором #0000)
+;		Формат:
+;		1-й байт - сколько (если 0, то конец)
+;		2-й байт - что
+SimplePack
+_4SimplePack
+		xor a
+		ld (SimplePackCount),a
+		ld a,(hl)
+		ld (_2SimplePack+1),a
+_6SimplePack
+		ld a,(hl)
+_2SimplePack	cp #00
+		jr nz,_3SimplePack ;переход на сохранене
+		;увеличиваем число повторов
+		dec bc
+		ld a,(SimplePackCount)
+		inc a
+		ld (SimplePackCount),a
+		cp 255
+		jr z,_3SimplePack ;переход на сохранене
+		ld a,b
+		or c
+		jr z,_5SimplePack ;конец
+		inc hl
+		jr _6SimplePack
+_3SimplePack		
+		call SimplePackSave
+		jr _4SimplePack
+_5SimplePack ;сохраняем  накопившееся и записываем #0000
+		call SimplePackSave
+		xor a
+		ld (de),a
+		inc de
+		ld (de),a
+		inc de
+		ret
+SimplePackSave ;сохранене
+		ld a,(SimplePackCount)
+		ld (de),a ;сколько
+		inc de
+		ld a,(_2SimplePack+1) 
+		ld (de),a ;что
+		inc de
+		ret
+
+SimplePackCount	db 0

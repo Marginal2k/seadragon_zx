@@ -1,0 +1,87 @@
+/L20"Z80 Assembler" AASM_LANG DisableMLS Nocase Escape Char = \ 
+/Colors = 0,8421376,8421376,8421504,255,
+/Colors Back = 16777215,16777215,16777215,16777215,16777215,
+/Colors Auto Back = 1,1,1,1,1,
+/Font Style = 0,2,2,0,0,
+/String Chars = " 
+/File Extensions = asm dzm def a80 zx az8  
+/Delimiters = #~!@%^&*()-+=|\/{}[]:;"'<> , .?	 
+/Function String = "%[~_;0-9	 ][a-zA-Z][a-zA-Z_,0-9]+$"
+/Function String 1 = "%[~_;0-9	 ][a-zA-Z][a-zA-Z_,0-9]+[ ]+$"
+/Function String 2 = "%[~_;0-9	 ][a-zA-Z][a-zA-Z_,0-9]+[ ]+[;/]"
+/Function String 3 = "%[~_;0-9	 ][a-zA-Z][a-zA-Z_,0-9]+[	]+[;/]"
+/Member String = "%[a-zA-Z_][a-zA-Z_,0-9]+$"
+/Open Fold Strings = "macro" "dup" "ent" "if" "LUA" "{"  "#Region" "ifdef" "function" "while" "for"
+/Close Fold Strings = "endm" "edup" "endif" "ENDLUA" "}" "#End Region" "end"
+/Ignore Fold Strings = "Exit Function" "Exit Sub" "Exit For" "Declare Function" "Continue For" "Exit do" "elseif"
+/Open Comment Fold Strings = "{"
+/Close Comment Fold Strings = "}"
+/Line Comment = ; 
+/Line Comment Alt = // 
+#/Line Comment Num = 0; 
+#/Line Comment Preceding Chars = [~/]
+/Indent Strings = "{"
+/Unindent Strings = "}"
+/Open Brace Strings = "("
+/Close Brace Strings = ")"
+/C1"Keywords" Colors = 16711680 Colors Back = 16777215 Colors Auto Back = 1 Font Style = 0
+adc add and
+bit
+call ccf cp cpd cpdr cpi cpir
+cpl
+daa dec di djnz
+ei ex exx
+halt
+im in inc ind indr inf ini
+inir
+jp jr
+ld ldd lddr ldi ldir
+neg nop
+or otdr otir out outd outi outr
+pop push
+res ret reti retn
+rl rla rlc rlca rld rr rra
+rrc rrca rrd rst
+sbc scf set sla sli sra srl
+sub
+xor
+/C2"Directives" Colors = 255 Colors Back = 16777215 Colors Auto Back = 1 Font Style = 0
+db defb defm defs defw disp display dm ds
+dup dw
+edup else endif end endm ent equ
+if ifdef incbin include
+labelslist
+macro
+org
+page
+rept
+savebin savehob savesna
+/C3"Conditions and registers" Colors = 33023 Colors Back = 16777215 Colors Auto Back = 1 Font Style = 0
+a af af'
+b bc bc'
+c
+d de de'
+e
+f
+h hl hl'
+l
+i iy ix
+m
+nc nz
+p pe po
+r
+sp
+z
+/C4"Special" Colors = 32768 Colors Back = 16777215 Colors Auto Back = 1 Font Style = 0
+ATMTURBO512
+DEVICE
+NONE
+PENTAGON128
+SCORPION256
+ZXSPECTRUM128 ZXSPECTRUM48
+/C5"LUA instruction" Colors = 4210816 Colors Back = 16777215 Colors Auto Back = 1 Font Style = 0
+ALLPASS
+ENDLUA
+LUA
+PASS1 PASS2 PASS3
+high low << >> not mod >>> <<< shl shr <= >= == != && ||

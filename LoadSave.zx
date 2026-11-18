@@ -1,0 +1,1750 @@
+InputName ;{
+       XOR   A
+       CALL  8859
+       LD    A,68
+       LD    (23693),A
+       LD    A,0
+       CALL  5633
+       
+       LD    A,68
+       LD    (23693),A
+       call PR_STR
+; Управление курсором и печать выбранного символа в строку
+KEYS   
+	XOR   A
+	LD    (23560),A
+WAIT	LD    A,(23560)   ;ожидание нажатия клавиши
+	AND   A
+	JR    Z,WAIT
+	CP    13
+	ret z
+	cp #0C ;Backspace
+	jr z,_1KEYS
+	;проверим на максимальную длину
+	ld hl,(FileNamePtr)
+	
+	ld bc,NAMEEND
+	and a
+	sbc hl,bc
+	jr z,KEYS
+	
+	ld hl,(FileNamePtr)
+	ld (hl),a
+	inc hl
+	ld (FileNamePtr),hl
+	call PR_STR
+	;call SND
+       JR    KEYS
+_1KEYS
+	ld hl,(FileNamePtr)
+	ld bc,NAME
+	and a
+	sbc hl,bc
+	jr z,KEYS
+	ld hl,(FileNamePtr)
+	ld a," "
+	dec hl
+	ld (hl),a
+	ld (FileNamePtr),hl
+	call PR_STR
+	JR    KEYS
+;}
+
+; Подпрограмма печати введенной строки
+PR_STR ;{
+	PUSH  BC
+	PUSH  DE
+	LD    DE,STR5
+	LD    BC,LENLIN
+	CALL  8252
+	POP   DE
+	POP   BC
+	RET
+;}
+; Короткий звуковой сигнал
+SND ;{
+		LD    B,30
+		LD    HL,350
+		LD    DE,2
+SND1	PUSH  BC
+		PUSH  DE
+		PUSH  HL
+		CALL  949
+		POP   HL
+		POP   DE
+		POP   BC
+		SBC   HL,DE
+		DJNZ  SND1
+		RET
+;}
+
+STR5   DEFB  22,0,0,16,5,">",16,2
+NAME   DEFM  "         "
+NAMEEND
+       DEFB  16,5,"<"
+LENLIN EQU   $-STR5      ;длина строки ввода имени
+
+FileNamePtr	dw NAME
+
+;ORG ObjTab
+;DB "имяфайлаE
+;DW begin in mem
+;DW len
+;DW start/ещё_2_буквы_расширения		
+
+
+LeftName		DB "LandL   l"
+			DW LeftData
+			DW 0
+			DB "nd"	;LeftData ;start/ещё_2_буквы_расширения
+RightName		DB "LandR   l"
+			DW FreeSpace
+			DW 0
+			DB "nd"	;FreeSpace ;start/ещё_2_буквы_расширения
+			db 0
+
+LeftAtrName		DB "LandL   a"
+			DW LeftAtrData
+			DW 0
+			DB "tr"	;LeftData ;start/ещё_2_буквы_расширения
+RightAtrName		DB "LandR   a"
+			DW FreeSpace
+			DW 0
+			DB "tr"	;FreeSpace ;start/ещё_2_буквы_расширения
+			db 0
+			
+ScreenName		DB "123456789"
+			DW 0
+			DW 6912
+			DW 0 ;start/ещё_2_буквы_расширения
+			
+LandscapeName		DB "LandscapC"
+			DW InitialLinePtrs
+LandscapeLength		DW 0
+			DW 0 ;start/ещё_2_буквы_расширения
+			db 0
+
+LandscapeAtrName	DB "LandscapA"
+			DW InitialLineAtrPtrs
+LandscapeAtrLength	DW 0
+			DW LanddataAtr ;start/ещё_2_буквы_расширения
+			db 0
+
+TilesName		DB "Tiles   C"
+			DW Tiles
+			DW EndTiles - Tiles
+			DW Tiles ;start/ещё_2_буквы_расширения
+			db 0
+
+MineFloatName		DB "MineF   C"
+			DW SpriteData
+			DW 0
+			DW SpriteData ;start/ещё_2_буквы_расширения
+			db 0
+
+MineHawserName		DB "MineH   C"
+			DW SpriteData
+			DW 0
+			DW SpriteData ;start/ещё_2_буквы_расширения
+			db 0
+			
+BombName		DB "Bomb    C"
+			DW SpriteData
+			DW 0
+			DW SpriteData ;start/ещё_2_буквы_расширения
+			db 0
+
+GunName			DB "Gun     C"
+			DW FreeSpace
+			DW 0
+			DW FreeSpace ;start/ещё_2_буквы_расширения
+			db 0
+
+BulletName		DB "Bullet  C"
+			DW FreeSpace
+			DW 0
+			DW FreeSpace ;start/ещё_2_буквы_расширения
+			db 0
+
+SemptyName		DB "SEmpty  C"
+			DW SpriteData
+			DW 0
+			DW SpriteData ;start/ещё_2_буквы_расширения
+			db 0
+
+ExploName		DB "ExplosioC"
+			DW FreeSpace
+			DW 0
+			DW FreeSpace ;start/ещё_2_буквы_расширения
+			db 0
+
+CruisLName		DB "CruiserLC"
+			DW FreeSpace
+			DW 0
+			DW FreeSpace
+			db 0
+
+CruisRName		DB "CruiserRC"
+			DW FreeSpace
+			DW 0
+			DW FreeSpace ;start/ещё_2_буквы_расширения
+			db 0
+
+LaserName		DB "Laser   C"
+			DW FreeSpace
+			DW 0
+			DW FreeSpace ;start/ещё_2_буквы_расширения
+			db 0
+
+BeamName		DB "Beam    C"
+			DW FreeSpace
+			DW 0
+			DW FreeSpace ;start/ещё_2_буквы_расширения
+			db 0
+
+RockName		DB "Rock    C"
+			DW FreeSpace
+			DW 0
+			DW FreeSpace ;start/ещё_2_буквы_расширения
+			db 0
+
+LauncherName		DB "LauncherC"
+			DW FreeSpace
+			DW 0
+			DW FreeSpace ;start/ещё_2_буквы_расширения
+			db 0
+
+ShieldName		DB "Shield  C"
+			DW FreeSpace
+			DW 0
+			DW FreeSpace ;start/ещё_2_буквы_расширения
+			db 0
+
+ReactorName		DB "Reactor C"
+			DW FreeSpace
+			DW 0
+			DW FreeSpace ;start/ещё_2_буквы_расширения
+			db 0
+
+
+BoardName		DB "Board   C"
+			DW FreeSpace
+			DW 0
+			DW FreeSpace ;start/ещё_2_буквы_расширения
+			db 0
+
+HawserName		DB "Hawser  C"
+			DW FreeSpace
+			DW 0
+			DW FreeSpace ;start/ещё_2_буквы_расширения
+			db 0
+
+RightConvertedName	DB "LanddataE"
+			DW 0
+			DW 0
+			DW 0 ;start/ещё_2_буквы_расширения
+			db 0
+
+SprTilesName		DB "SprTilesC"
+			DW SourceTiles
+			DW 0
+			DW 0
+			db 0
+
+SprObjectName		DB "SprObjecC"
+			DW SourceObjectSprites
+			DW 0
+			DW 0
+			db 0
+
+SubmarineName		DB "SubmarinC"
+			DW FreeSpace
+			DW 0
+			DW FreeSpace ;start/ещё_2_буквы_расширения
+			db 0
+
+BubbleName		DB "Bubble  C"
+			DW FreeSpace
+			DW 0
+			DW FreeSpace ;start/ещё_2_буквы_расширения
+			db 0
+
+MissleName		DB "Missle  C"
+			DW FreeSpace
+			DW 0
+			DW FreeSpace ;start/ещё_2_буквы_расширения
+			db 0
+			
+;	display $, ' свободно ', /D, 256 - low $, ' байт перед SingleTable'
+;	ALIGN 256	
+;SingleTable	db 0,1,2,3,4,5,6,7,23,22,21,20,19,18,17,16
+;		db 8,9,10,11,12,13,14,15,31,30,29,28,27,26,25,24
+;	display $, ' свободно ', /D, 256 - low $, ' байт перед DoubleTable'
+;	ALIGN 256	
+;DoubleTable	db 0,1,2,3,4,14,13,12,11,10
+;		db 5,6,7,8,9,19,18,17,16,15
+						
+			
+SaveLand ;{
+	call LeftStepAndPrn	;0 байт нельзя сохранять
+	;сохраняем что есть на экране в данные слева
+	call PackScreen
+	;заполняем длину
+	ld hl,(LeftPointer)
+	ld de,LeftData	;-1 ;0 байт нельзя сохранять
+	and a
+	sbc hl,de
+	ld (LeftName+11),hl
+	
+	ld de,(RightPointer)
+	ld hl,RightData	;+1 ;0 байт нельзя сохранять
+	and a
+	sbc hl,de
+	ld (RightName+11),hl
+	inc de	;данные следуют сразу за свободным местом
+	ld (RightName+9),de
+	
+	LD HL,LeftName
+	call SaveObj
+	
+	;теперь то же самое с атрибутами	
+	;заполняем длину
+	ld hl,(LeftAtrPointer)
+	ld de,LeftAtrData	;-1 ;0 байт нельзя сохранять
+	and a
+	sbc hl,de
+	ld (LeftAtrName+11),hl
+	
+	ld de,(RightAtrPointer)
+	ld hl,RightAtrData	;+1 ;0 байт нельзя сохранять
+	and a
+	sbc hl,de
+	ld (RightAtrName+11),hl
+	inc de	;данные следуют сразу за свободным местом
+	ld (RightAtrName+9),de
+	
+	LD HL,LeftAtrName
+	call SaveObj
+		
+	;восстанавливаем, что скроллировали
+	call DepackScreen
+	call RightStepAndPrn
+	;call PrnLand
+	ret
+;}
+
+ReplaceLandAtr ;{
+	;перематываем в начало
+	;прокручиваем на начало
+_1ReplaceLandAtr
+	call LeftStep
+	jr  nc,_1ReplaceLandAtr
+
+_3ReplaceLandAtr
+	call ReplaceLeftColumnAtr
+	
+	;делаем шаг вправо
+	call RightStep	;CY - если не произошло шага
+	jr nc,_3ReplaceLandAtr
+	
+	call PackScreen
+	
+	;распаковываем экран
+	ld b,32
+_2ReplaceLandAtr
+	push bc
+	call ScrollLeft
+	call RightColumnClear
+	call RightColumnDepack
+	call ReplaceRightColumnAtr
+	pop bc
+	djnz _2ReplaceLandAtr
+	ret
+;}
+
+ReplaceRightColumnAtr ;{
+	ld hl,LandAtr + 32*2 + 31
+	jr _2ReplaceColumnAtr
+;}
+
+ReplaceLeftColumnAtr ;{
+	;анализируем левый столбец и заменяем
+	ld hl,LandAtr + 32*2
+_2ReplaceColumnAtr	
+	ld b,20
+	ld de,32
+	
+_1ReplaceColumnAtr
+	ld a,(hl)
+	call GetNewAtr
+	ld (hl),a
+	add hl,de
+	djnz _1ReplaceColumnAtr
+	ret
+;}
+
+;GetNewAtr ;{
+;	cp COLOR_BRIGHT | (COLOR_BLACK*8 + COLOR_CYAN)
+;	ret nz
+;	ld a,COLOR_BRIGHT | (COLOR_BLUE*8 + COLOR_CYAN)
+;	ret
+;;}
+
+GetNewAtr ;{
+	ld c,a
+
+	;and %10111111
+	cp COLOR_BLUE*8+COLOR_BLACK
+	;ld a,c
+	jr z,_1GetAtr
+
+	and COLOR_BRIGHT
+	cp COLOR_BRIGHT
+	ld a,c
+	jr z,_2GetAtr
+	
+	and %00111000
+	cp COLOR_BLUE*8
+	ld a,c
+	ret nz
+	
+	;заменяем на черный фон и X цвет
+	and %11000111
+	or COLOR_BLACK
+	ret
+
+_1GetAtr	
+	;заменяем на черный фон и Cyan цвет
+	and %11000000
+	or COLOR_CYAN
+	ret
+
+_2GetAtr
+	cp COLOR_BRIGHT | (COLOR_BLUE*8+COLOR_BLACK)
+	jr z,_3GetAtr
+
+	;заменяем на синий фон и цвет X
+	and %11000111
+	or COLOR_BLUE*8
+	ret
+
+_3GetAtr	
+	;чистое небо
+	ld a,COLOR_BRIGHT | (COLOR_BLUE*8+COLOR_CYAN)
+	ret
+	
+;}
+
+LoadObj ;{
+        ;LD HL,ObjTab
+_1LoadObj
+	LD A,(HL)
+	OR A
+	RET Z
+	
+	LD DE,#5CDD
+	LD BC,9
+	LDIR 
+	LD E,(HL)
+	INC HL
+	LD D,(HL) ;DE-Start
+	INC HL
+	push hl ;hl указывает на Length
+	PUSH DE ;DE-Start
+	
+	LD C,#0A    ;поиск
+	CALL #3D13 ;C=#FF если файл не найден
+	INC C
+	;jr z, ;файл не найден
+	dec c
+	
+	ld a,c ;номер файла
+	LD C,#08 ;считывание заголовка в #5CDD-#5CEC
+	CALL #3D13
+	
+	pop HL ;Start
+	XOR A
+	LD (#5CF9),A ; для LOAD
+	ld c,#0E ;загрузка		
+	ld a,#FF ;коды загружаются с адреса HL, но длина загружаемого файла равна длине записанного на диск.
+	CALL #3D13
+	
+	pop hl ;hl указывает на Length
+	;переносим Length из #5CDD-#5CEC
+	ld de,(#5CDD+9+2)
+	ld (hl),e
+	inc hl
+	ld (hl),d
+	inc hl
+	
+	inc hl
+	inc hl
+	
+	JR _1LoadObj
+;}
+
+LoadLand ;{
+	;грузим исходные спрайты
+	LD HL,SprTilesName
+	call LoadObj	
+
+	call MakeTiles
+	call MarkStripTiles
+
+	ld hl,FreeSpace
+	ld (RightName+9),hl
+	LD HL,LeftName
+	call LoadObj
+	
+	ld hl,LeftData	;-1 ;сохраняли на 1 байт больше
+	ld de,(LeftName+11)
+	add hl,de
+	ld (LeftPointer),hl
+	
+	;переносим из буфера в пространство данных
+	ld hl,RightData
+	;вычисляем куда переносить
+	ld bc,(RightName+11)
+	and a	;указатель указывает на свободное место
+	sbc hl,bc
+	ld (RightPointer),hl
+	inc hl	;а данные следуют сразу за свободным местом
+	ex de,hl
+	ld hl,FreeSpace
+	ldir
+
+	;теперь то же самое с атрибутами
+	ld hl,FreeSpace
+	ld (RightAtrName+9),hl
+	LD HL,LeftAtrName
+	call LoadObj
+	
+	ld hl,LeftAtrData	;-1 ;сохраняли на 1 байт больше
+	ld de,(LeftAtrName+11)
+	add hl,de
+	ld (LeftAtrPointer),hl
+	
+	;переносим из буфера в пространство данных
+	ld hl,RightAtrData
+	;вычисляем куда переносить
+	ld bc,(RightAtrName+11)
+	and a	;указатель указывает на свободное место
+	sbc hl,bc
+	ld (RightAtrPointer),hl
+	inc hl	;а данные следуют сразу за свободным местом
+	ex de,hl
+	ld hl,FreeSpace
+	ldir	
+
+	;восстанавливаем из данных слева
+	call DepackScreen
+	call PrnLand
+	ret		
+;}
+
+LoadScreen ;{
+	;вводим имя с клавиатуры
+	;будет 2 файла с расширением "l" и "r"
+	call InputName
+	
+	ld hl,NAME
+	ld bc,9
+	ld de,ScreenName
+	ldir
+	
+	LD HL,ScreenName ; имя запрашиваемого файла
+	LD C,#13 ; перенос имени из (HL) в области DOS
+	CALL #3D13
+	
+	XOR A
+	LD (#5CF9),A ; для LOAD
+	ld a,#FF
+	ld c,#0E
+	ld hl,Screen
+	CALL #3D13
+	ret
+;}
+
+SavePage ;{
+	ld hl,Land
+	ld de,FreeSpace
+	ld bc,768*2
+	ldir
+	ret
+;}
+
+RestorePage ;{
+	ld hl,FreeSpace
+	ld de,Land
+	ld bc,768*2
+	ldir
+	ret
+;}
+
+
+;транспонируем хранимый Land в экспортируемый формат
+ExportLand ;{
+	;прокручиваем на начало
+_9ExportLand
+	call LeftStep
+	jr  nc,_9ExportLand
+	call PackScreen
+	
+	ld c,2	;y
+	ld hl,Landdata
+	ld de,InitialLinePtrs
+
+_3ExportLand	;цикл для каждой строки
+	push bc	;C - Y строки
+
+	;перемещаемся в начало
+	push hl
+	ld hl,(RightPointer)
+	ld (TempPointer),hl
+	pop hl
+
+	;сохраняем указатель на строку (смещение от начала данных)
+	push hl	;указатель на данные в Landdata
+	;вычисляем и сохраняем смещение
+	ld bc,Landdata
+	and a
+	sbc hl,bc
+	ex de,hl
+	ld (hl),e
+	inc hl
+	ld (hl),d
+	inc hl
+	ex de,hl
+	pop hl	;указатель на данные в Landdata
+
+	pop bc	;C - Y строки
+	
+	push de	;указатель на массив указателей строк LinePtrs
+	;сохраняем данные
+	ld b,0	;Сквозная X
+	
+_4ExportLand
+	;распаковываем очередной столбец
+	push hl	;указатель на данные в Landdata
+	push de
+	push bc
+	call RightColumnClear
+	ld a,31
+	ld hl,TempPointer
+	ld de,GetAdrInLand
+	ld bc,RightData
+	call RColumnDepack1
+	pop bc
+	pop de
+	pop hl
+	jr c,_5ExportLand	;конец для этой строки
+
+	;сохраняем ячейку если там есть тайл
+	push hl	;указатель на данные в Landdata
+	ld d,31	;
+	ld e,c	;C - Y строки
+	push bc	;B - Сквозная X, C - Y строки
+	call GetAdrInLand	;hl
+	pop bc	;B - Сквозная X, C - Y строки
+	ld a,(hl)
+	pop hl	;указатель на данные в Landdata
+	or a
+	jr z,_2ExportLand
+
+	;сохраняем
+	inc hl	;(резерв) под адрес (low) процедуры печати тайла
+	inc hl	;(резерв) под адрес (high) процедуры печати тайла
+	ld (hl),a	;номер тайла
+	inc hl
+	ld (hl),b	;Сквозная X
+	inc hl
+_2ExportLand
+	inc b
+	jr _4ExportLand
+
+_5ExportLand	
+	;переходим на след строчку
+	inc c
+	ld a,c
+	cp 22
+	pop de	;указатель на массив указателей строк LinePtrs
+	jr nz,_3ExportLand
+
+	;Высчитаем длину получившуюся
+	ld de,Landdata-(Landdata-InitialLinePtrs)
+	and a
+	sbc hl,de
+	ld (LandscapeLength),hl
+	LD HL,LandscapeName
+	call SaveObj
+
+	call DepackScreen
+	;call PrnLand
+	jr ExportLandAtr
+	ret
+;}
+
+;транспонируем хранимый LandAtr в экспортируемый формат
+ExportLandAtr ;{
+	;прокручиваем на начало
+_9ExportLandAtr
+	call LeftStep
+	jr  nc,_9ExportLandAtr
+	call PackScreen
+	
+	ld c,2	;y
+	ld hl,Landdata
+	ld de,InitialLinePtrs
+
+_3ExportLandAtr	;цикл для каждой строки
+	push bc	;C - Y строки
+
+	;перемещаемся в начало
+	push hl
+	ld hl,(RightAtrPointer)
+	ld (TempPointer),hl
+	pop hl
+
+	;сохраняем указатель на строку (смещение от начала данных)
+	push hl	;указатель на данные в Landdata
+	;вычисляем и сохраняем смещение
+	ld bc,Landdata
+	and a
+	sbc hl,bc
+	ex de,hl
+	ld (hl),e
+	inc hl
+	ld (hl),d
+	inc hl
+	ex de,hl
+	pop hl	;указатель на данные в Landdata
+
+	pop bc	;C - Y строки
+
+	
+	push de	;указатель на массив указателей строк LinePtrs
+	;сохраняем данные
+	ld b,0	;Сквозная X
+	
+_4ExportLandAtr
+	;распаковываем очередной столбец
+	push hl	;указатель на данные в Landdata
+	push de
+	push bc
+	call RightColumnClear
+	ld a,31
+	ld hl,TempPointer
+	ld de,GetAdrInLandAtr
+	ld bc,RightAtrData
+	call RColumnDepack1
+	pop bc
+	pop de
+	pop hl
+	jr c,_5ExportLandAtr	;конец для этой строки
+
+	;сохраняем ячейку если там есть тайл
+	push hl	;указатель на данные в Landdata
+	ld d,31	;
+	ld e,c	;C - Y строки
+	push bc	;B - Сквозная X, C - Y строки
+	call GetAdrInLandAtr	;hl
+	pop bc	;B - Сквозная X, C - Y строки
+	ld a,(hl)
+	pop hl	;указатель на данные в Landdata
+	or a
+	jr z,_2ExportLandAtr
+	;сохраняем
+	;push af
+	;xor a
+	;ld (hl),a	;резерв под адрес экрана
+	;pop af
+	;inc hl	
+	
+	ld (hl),a	;атрибут
+	inc hl
+	ld (hl),b	;Сквозная X
+	inc hl
+_2ExportLandAtr
+	inc b
+	jr _4ExportLandAtr
+
+_5ExportLandAtr	
+	;переходим на след строчку
+	inc c
+	ld a,c
+	cp 22
+	pop de	;указатель на массив указателей строк LinePtrs
+	jr nz,_3ExportLandAtr
+
+	;Высчитаем длину получившуюся
+	ld de,Landdata-(Landdata-InitialLinePtrs)
+	sbc hl,de
+	ld (LandscapeAtrLength),hl
+	LD HL,LandscapeAtrName
+	call SaveObj
+
+	call DepackScreen
+	call PrnLand
+	ret
+;}
+
+ExportTiles ;{
+	call MarkStripTiles	;обратно
+
+	LD HL,TilesName
+	call SaveObj
+	call MarkStripTiles
+	ret
+;}
+
+ExportSprites ;{
+	;грузим исходные спрайты
+	LD HL,SprObjectName
+	call LoadObj	
+
+	;находим свободное место сразу за загруженным файлом
+	ld hl,(SprObjectName+9)
+	ld de,(SprObjectName+11)
+	add hl,de
+	ld b,h
+	ld c,l
+
+	ld hl,hawser0
+	ld de,HawserName
+	push bc
+	call ExportSingleSprite
+	pop bc
+
+	ld hl,board0
+	ld de,BoardName
+	push bc
+	call ExportSingleSprite
+	pop bc
+
+	ld hl,mine0
+	ld de,MineFloatName
+	push bc
+	call ExportDoubleSprite
+	pop bc
+
+	ld hl,mine8
+	ld de,MineHawserName
+	push bc
+	call ExportDoubleSprite
+	pop bc
+
+	ld hl,shield0
+	ld de,ShieldName
+	push bc
+	call ExportDoubleSprite
+	pop bc
+
+	ld hl,react0
+	ld de,ReactorName
+	push bc
+	call ExportDoubleSprite
+	pop bc
+
+	ld hl,bomb0
+	ld de,BombName
+	push bc
+	call ExportSingleSprite
+	pop bc
+	
+	exx
+	ld hl,gun
+	ld b,16
+	exx
+	ld de,GunName
+	push bc
+	call ExportGroupDoubleSprite
+	pop bc
+	
+	exx
+	ld hl,launch
+	ld b,8
+	exx
+	ld de,LauncherName
+	push bc
+	call ExportGroupDoubleSprite
+	pop bc
+		
+	exx
+	ld hl,bullet
+	ld b,8
+	exx
+	ld de,BulletName
+	push bc
+	call ExportGroupSingleSprite
+	pop bc
+
+	ld hl,sempty0
+	ld de,SemptyName
+	push bc
+	call ExportSingleSprite
+	pop bc
+
+	exx
+	ld hl,explo
+	ld b,8
+	exx
+	ld de,ExploName
+	push bc
+	call ExportGroupDoubleSprite
+	pop bc
+	
+	exx
+	ld hl,cruisL
+	ld b,8
+	exx
+	ld de,CruisLName
+	push bc
+	call ExportGroupDoubleSprite
+	pop bc
+
+	exx
+	ld hl,cruisR
+	ld b,8
+	exx
+	ld de,CruisRName
+	push bc
+	call ExportGroupDoubleSprite
+	pop bc
+
+
+	exx
+	ld hl,laser
+	ld b,16
+	exx
+	ld de,LaserName
+	push bc
+	call ExportGroupDoubleSprite
+	pop bc
+		
+	exx
+	ld hl,beam
+	ld b,8
+	exx
+	ld de,BeamName
+	push bc
+	call ExportGroupSingleSprite
+	pop bc		
+	
+	exx
+	ld hl,rock
+	ld b,16
+	exx
+	ld de,RockName
+	push bc
+	call ExportGroupDoubleSprite
+	pop bc	
+	
+	exx
+	ld hl,submar
+	ld b,16
+	exx
+	ld de,SubmarineName
+	push bc
+	call ExportGroupSubmarineSprite	
+	pop bc	
+
+	
+	exx
+	ld hl,bubble
+	ld b,8
+	exx
+	ld de,BubbleName
+	push bc
+	call ExportGroupBubbleSprite	
+	pop bc	
+	
+	
+	exx
+	ld hl,missle
+	ld b,4
+	exx
+	ld de,MissleName
+	push bc
+	call ExportGroupBubbleSprite	
+	pop bc	
+			
+	ret
+;}
+
+;преобразование спрайта в требуемый формат змейкой и пропуском нечетных линий
+;а также копированием его 7 раз с побитовым сдвигом вправо
+;и последующее сохранение в файле
+;IN:	hl - адрес исходного стандартного interlaced спрайта шириной 3 знакоместа
+;	de - адрес имени и параметров файла
+;	bc - адрес свободного места для временного буфера
+ExportDoubleSprite ;{
+	push de
+	push bc
+	;проходим по спрайту и записываем его в область временного буфера
+	ld d,b
+	ld e,c
+	push de
+	
+	exx
+	ld b,DOUBLE_SPRITE_HEIGHT/2/2
+_1ExportDoubleSprite	
+	exx
+	;вправо
+	ldi
+	ldi
+	ldi
+	ldi
+	ldi
+	ldi	
+	
+	;пропуск нечетной линии и переход в конец след. линии
+	ld bc,DOUBLE_SPRITE_WIDTH*2 + DOUBLE_SPRITE_WIDTH*2-2
+	add hl,bc
+
+	;влево
+	dup 3
+	ld a,(hl)
+	ld (de),a
+	inc hl
+	inc de
+
+	ld a,(hl)
+	ld (de),a
+	dec hl
+	dec hl
+	dec hl
+	inc de
+	
+	edup
+	
+	;пропуск линии и переход на след.
+	ld bc,+2 + DOUBLE_SPRITE_WIDTH*2+DOUBLE_SPRITE_WIDTH*2
+	add hl,bc
+
+	exx
+	djnz _1ExportDoubleSprite
+	exx
+
+	pop hl
+	ld a,7	;число спрайтов (на каждый битовый сдвиг)
+_3ExportDoubleSprite	
+	;копируем
+	ld bc,DOUBLE_SPRITE_SIZE
+	ldir
+	push hl
+	push de
+	ld b,DOUBLE_SPRITE_HEIGHT/2/2
+_2ExportDoubleSprite	
+	push hl
+	;пробегаемся по спрайту и сдвигаем
+	;вправо
+	;маску забиваем 1
+	scf
+	rr (hl)
+	inc hl
+	inc hl
+	
+	rr (hl)
+	inc hl
+	inc hl
+	
+	rr (hl)
+	
+	;спрайт забиваем 0
+	pop hl
+	inc hl
+	and a
+	rr (hl)
+	inc hl
+	inc hl
+	
+	rr (hl)
+	inc hl
+	inc hl
+	
+	rr (hl)
+	
+	;встаем в конец линии
+	inc hl
+	inc hl
+	inc hl
+	inc hl
+	inc hl
+	push hl
+	
+	;влево
+	;маску забиваем 1
+	scf
+	rr (hl)
+	dec hl
+	dec hl
+	rr (hl)
+	dec hl
+	dec hl
+	rr (hl)	
+	
+	pop hl
+	inc hl
+	;спрайт забиваем 0
+	and a
+	rr (hl)
+	dec hl
+	dec hl
+	rr (hl)	
+	dec hl
+	dec hl
+	rr (hl)
+	
+	;встаем в начало линии
+	inc hl
+	inc hl
+	inc hl
+	inc hl
+	inc hl
+	
+	djnz _2ExportDoubleSprite
+
+	pop de
+	pop hl
+	dec a
+	jr nz,_3ExportDoubleSprite
+	
+	pop bc	;адрес свободного места для временного буфера
+	pop ix	;адрес имени и параметров
+	ld (ix + 9),c
+	ld (ix + 10),b	;начало данных
+	
+	;Высчитаем длину получившуюся
+	and a
+	sbc hl,bc
+	ld bc,DOUBLE_SPRITE_SIZE
+	add hl,bc
+	ld (ix + 11),l
+	ld (ix + 12),h	;длина данных
+	push ix
+	pop hl
+	call SaveObj
+	ret
+;}			
+
+;преобразование спрайта в требуемый формат змейкой и пропуском нечетных линий
+;а также копированием его 7 раз с побитовым сдвигом вправо
+;и последующее сохранение в файле
+;IN:	hl - адрес исходного стандартного interlaced спрайта шириной 2 знакоместа
+;	de - адрес имени и параметров файла
+;	bc - адрес свободного места для временного буфера
+ExportSingleSprite ;{
+	push de
+	push bc
+	;проходим по спрайту и записываем его в область временного буфера
+	ld d,b
+	ld e,c
+	push de
+	
+	exx
+	ld b,SINGLE_SPRITE_HEIGHT/2/2
+_1ExportSingleSprite	
+	exx
+	;вправо
+	ldi
+	ldi
+	ldi
+	ldi	
+	
+	;пропуск нечетной линии и переход в конец след. линии
+	ld bc,SINGLE_SPRITE_WIDTH*2 + SINGLE_SPRITE_WIDTH*2-2
+	add hl,bc
+
+	;влево
+	dup 2
+	ld a,(hl)
+	ld (de),a
+	inc hl
+	inc de
+
+	ld a,(hl)
+	ld (de),a
+	dec hl
+	dec hl
+	dec hl
+	inc de
+	
+	edup
+	
+	;пропуск линии и переход на след.
+	ld bc,+2 + SINGLE_SPRITE_WIDTH*2+SINGLE_SPRITE_WIDTH*2
+	add hl,bc
+
+	exx
+	djnz _1ExportSingleSprite
+	exx
+
+	pop hl
+	ld a,7	;число спрайтов (на каждый битовый сдвиг)
+_3ExportSingleSprite	
+	;копируем
+	ld bc,SINGLE_SPRITE_SIZE
+	ldir
+	push hl
+	push de
+	ld b,SINGLE_SPRITE_WIDTH/2/2
+_2ExportSingleSprite	
+	push hl
+	;пробегаемся по спрайту и сдвигаем
+	;вправо
+	;маску забиваем 1
+	scf
+	rr (hl)
+	inc hl
+	inc hl
+	rr (hl)
+	
+	;спрайт забиваем 0
+	pop hl
+	inc hl
+	and a
+	rr (hl)
+	inc hl
+	inc hl
+	rr (hl)
+	
+	;встаем в конец линии
+	inc hl
+	inc hl
+	inc hl
+	push hl
+	
+	;влево
+	;маску забиваем 1
+	scf
+	rr (hl)
+	dec hl
+	dec hl
+	rr (hl)	
+	
+	pop hl
+	inc hl
+	;спрайт забиваем 0
+	and a
+	rr (hl)
+	dec hl
+	dec hl
+	rr (hl)
+	
+	;встаем в начало линии
+	inc hl
+	inc hl
+	inc hl
+	
+	djnz _2ExportSingleSprite
+
+	pop de
+	pop hl
+	dec a
+	jr nz,_3ExportSingleSprite
+	
+	pop bc	;адрес свободного места для временного буфера
+	pop ix	;адрес имени и параметров
+	ld (ix + 9),c
+	ld (ix + 10),b	;начало данных
+	
+	;Высчитаем длину получившуюся
+	and a
+	sbc hl,bc
+	ld bc,SINGLE_SPRITE_SIZE
+	add hl,bc
+	ld (ix + 11),l
+	ld (ix + 12),h	;длина данных
+	push ix
+	pop hl
+	call SaveObj
+			
+	ret
+;}
+
+;преобразование группы спрайтов в требуемый формат змейкой и пропуском нечетных линий
+;и последующее сохранение в файле
+;IN:	hl' - указатель группы исходных стандартных interlaced спрайтов шириной 3 знакоместа
+;	bc - адрес свободного места для временного буфера
+;	de - адрес имени и параметров файла
+;	b'  - количество спрайтов в группе
+ExportGroupDoubleSprite ;{
+	push de
+	push bc
+	ld d,b
+	ld e,c
+	exx
+	
+	;проходим по спрайту и записываем его в область FreeSpace
+_2ExportGroupDoubleSprite	
+	ld e,(hl)
+	inc hl
+	ld d,(hl)
+	inc hl
+	push de
+	exx	;прячем указатель
+	pop hl	;получили адрес исходного спрайта
+	
+	ld b,DOUBLE_SPRITE_HEIGHT/2/2
+_1ExportGroupDoubleSprite
+	push bc
+	;вправо
+	ldi
+	ldi
+	ldi
+	ldi
+	ldi
+	ldi	
+	
+	;пропуск нечетной линии и переход в конец след. линии
+	ld bc,DOUBLE_SPRITE_WIDTH*2 + DOUBLE_SPRITE_WIDTH*2-2
+	add hl,bc
+
+	;влево
+	dup 3
+	ld a,(hl)
+	ld (de),a
+	inc hl
+	inc de
+
+	ld a,(hl)
+	ld (de),a
+	dec hl
+	dec hl
+	dec hl
+	inc de
+	
+	edup
+	
+	;пропуск линии и переход на след.
+	ld bc,+2 + DOUBLE_SPRITE_WIDTH*2+DOUBLE_SPRITE_WIDTH*2
+	add hl,bc
+
+	pop bc
+	djnz _1ExportGroupDoubleSprite
+
+	exx
+	djnz _2ExportGroupDoubleSprite
+
+	exx
+	
+	ex de,hl
+	pop de	;адрес свободного места для временного буфера
+	pop ix	;адрес имени и параметров
+	ld (ix+9),e
+	ld (ix+10),d
+
+	;Высчитаем длину получившуюся
+	and a
+	sbc hl,de
+	ld (ix+11),l
+	ld (ix+12),h
+
+	push ix
+	pop hl
+	call SaveObj
+	ret
+;}	
+
+;преобразование группы спрайтов в требуемый формат змейкой и пропуском нечетных линий
+;и последующее сохранение в файле
+;IN:	hl' - указатель группы исходных стандартных interlaced спрайтов шириной 3 знакоместа
+;	bc - адрес свободного места для временного буфера
+;	de - адрес имени и параметров файла
+;	b'  - количество спрайтов в группе
+ExportGroupSingleSprite ;{
+	push de
+	push bc
+	ld d,b
+	ld e,c
+	exx
+	
+	;проходим по спрайту и записываем его в область FreeSpace
+_2ExportGroupSingleSprite	
+	ld e,(hl)
+	inc hl
+	ld d,(hl)
+	inc hl
+	push de
+	exx	;прячем указатель
+	pop hl	;получили адрес исходного спрайта
+	
+	ld b,SINGLE_SPRITE_HEIGHT/2/2
+_1ExportGroupSingleSprite
+	push bc
+	;вправо
+	ldi
+	ldi
+	ldi
+	ldi
+	
+	
+	;пропуск нечетной линии и переход в конец след. линии
+	ld bc,SINGLE_SPRITE_WIDTH*2 + SINGLE_SPRITE_WIDTH*2-2
+	add hl,bc
+
+	;влево
+	dup 2
+	ld a,(hl)
+	ld (de),a
+	inc hl
+	inc de
+
+	ld a,(hl)
+	ld (de),a
+	dec hl
+	dec hl
+	dec hl
+	inc de
+	
+	edup
+		
+	;пропуск линии и переход на след.
+	ld bc,+2 + SINGLE_SPRITE_WIDTH*2+SINGLE_SPRITE_WIDTH*2
+	add hl,bc
+
+	pop bc
+	djnz _1ExportGroupSingleSprite
+
+	exx
+	djnz _2ExportGroupSingleSprite
+
+	exx
+	
+	ex de,hl
+	pop de	;адрес свободного места для временного буфера
+	pop ix	;адрес имени и параметров
+	ld (ix+9),e
+	ld (ix+10),d
+
+	;Высчитаем длину получившуюся
+	and a
+	sbc hl,de
+	ld (ix+11),l
+	ld (ix+12),h
+
+	push ix
+	pop hl
+	call SaveObj
+	ret
+;}	
+
+;OUT:	hl - на след строчке исходного спрайта
+Copy5Right ;{
+	call _1Copy3Right
+	dec hl
+	
+	ld a,(hl)
+	ld (de),a
+	inc de
+	inc hl
+	
+	ld a,(hl)
+	ld (de),a
+	inc de
+	inc hl
+	ret	
+;}
+
+;OUT:	hl - на след строчке исходного спрайта
+Copy4Right ;{
+	inc hl
+	ld a,(hl)
+	ld (de),a
+	inc de
+	call Copy3Right
+	dec hl
+	ret
+;}
+
+;OUT:	hl - на след строчке исходного спрайта
+Copy3Right ;{
+	inc hl
+
+_1Copy3Right
+	ld a,(hl)
+	ld (de),a
+	inc de
+	inc hl
+
+	ld a,(hl)
+	ld (de),a
+	inc de
+	inc hl
+
+	ld a,(hl)
+	ld (de),a
+	inc de
+	inc hl
+	
+	inc hl
+	ret
+;}
+
+;IN:	hl - на начале строчки исходного спрайта
+;OUT:	hl - на след строчке исходного спрайта
+Copy5Left ;{
+	;перемещаемся в конец строчки
+	inc hl
+	inc hl
+	inc hl
+	inc hl
+	
+	ld a,(hl)
+	ld (de),a
+	inc de
+	dec hl
+
+_1Copy5Left
+	ld a,(hl)
+	ld (de),a
+	inc de
+	dec hl
+
+_2Copy5Left
+	ld a,(hl)
+	ld (de),a
+	inc de
+	dec hl
+
+	ld a,(hl)
+	ld (de),a
+	inc de
+	dec hl
+
+	ld a,(hl)
+	ld (de),a
+	inc de
+
+	;перемещаемся на след строчку
+	inc hl	
+	inc hl	
+	inc hl	
+	inc hl		
+	inc hl		
+	
+	ret	
+;}
+
+Copy4Left ;{
+	;перемещаемся в конец строчки
+	inc hl
+	inc hl
+	inc hl
+	inc hl
+
+	call _1Copy5Left
+	dec hl
+
+	ret
+;}
+
+;IN:	hl - на начале строчки исходного спрайта
+;OUT:	hl - на след строчке исходного спрайта
+Copy3Left ;{
+	;перемещаемся в конец строчки
+	inc hl
+	inc hl
+	inc hl
+	;inc hl
+	
+	call _2Copy5Left
+	dec hl
+
+	ret
+;}
+
+;преобразование группы спрайтов в требуемый формат змейкой
+;и последующее сохранение в файле
+;IN:	hl' - указатель группы исходных стандартных interlaced спрайтов шириной 3-5 знакоместа
+;	bc - адрес свободного места для временного буфера
+;	de - адрес имени и параметров файла
+;	b'  - количество спрайтов в группе
+ExportGroupSubmarineSprite ;{
+	push de
+	push bc
+	ld d,b
+	ld e,c
+	exx
+	
+	;проходим по спрайту и записываем его в область FreeSpace
+_2ExportGroupSubmarineSprite	
+	ld e,(hl)
+	inc hl
+	ld d,(hl)
+	inc hl
+	push de
+	exx	;прячем указатель
+	pop hl	;получили адрес исходного спрайта
+	
+	call SkipCopy2Right
+	call SkipCopy2Left
+	call SkipCopy2Right
+	call SkipCopy2Left
+	call SkipCopy2Right
+
+	call Copy5Left
+	call Copy5Right
+	call Copy5Left
+	call Copy5Right
+	call Copy5Left
+	call Copy5Right
+
+	exx
+	djnz _2ExportGroupSubmarineSprite
+
+	exx
+	
+	ex de,hl
+	pop de	;адрес свободного места для временного буфера
+	pop ix	;адрес имени и параметров
+	ld (ix+9),e
+	ld (ix+10),d
+
+	;Высчитаем длину получившуюся
+	and a
+	sbc hl,de
+	ld (ix+11),l
+	ld (ix+12),h
+
+	push ix
+	pop hl
+	call SaveObj
+	ret
+;}	
+
+;OUT:	hl - на след строчке исходного спрайта
+SkipCopy2Right ;{
+	inc hl
+	inc hl
+	
+	ld a,(hl)
+	ld (de),a
+	inc de
+	inc hl
+
+	ld a,(hl)
+	ld (de),a
+	inc de
+	inc hl
+	
+	inc hl
+	ret
+;}
+
+
+;IN:	hl - на начале строчки исходного спрайта
+;OUT:	hl - на след строчке исходного спрайта
+SkipCopy2Left ;{
+	;перемещаемся в конец строчки
+	inc hl
+	inc hl
+	inc hl
+	
+	ld a,(hl)
+	ld (de),a
+	inc de
+	dec hl
+
+	ld a,(hl)
+	ld (de),a
+	inc de
+
+	inc hl
+	inc hl
+	inc hl
+
+	ret
+;}
+
+
+
+
+;OUT:	hl - на след строчке исходного спрайта
+Copy2Right ;{
+	ld a,(hl)
+	ld (de),a
+	inc de
+	inc hl
+
+	ld a,(hl)
+	ld (de),a
+	inc de
+	inc hl
+	ret
+;}
+
+
+;IN:	hl - на начале строчки исходного спрайта
+;OUT:	hl - на след строчке исходного спрайта
+Copy2Left ;{
+	;перемещаемся в конец строчки
+	inc hl
+	
+	ld a,(hl)
+	ld (de),a
+	inc de
+	dec hl
+
+	ld a,(hl)
+	ld (de),a
+	inc de
+
+	inc hl
+	inc hl
+
+	ret
+;}
+
+
+;преобразование группы спрайтов в требуемый формат змейкой
+;и последующее сохранение в файле
+;IN:	hl' - указатель группы исходных стандартных interlaced спрайтов шириной 2 знакоместа
+;	bc - адрес свободного места для временного буфера
+;	de - адрес имени и параметров файла
+;	b'  - количество спрайтов в группе
+ExportGroupBubbleSprite ;{
+	push de
+	push bc
+	ld d,b
+	ld e,c
+	exx
+	
+	;проходим по спрайту и записываем его в область FreeSpace
+_2ExportGroupBubbleSprite	
+	ld e,(hl)
+	inc hl
+	ld d,(hl)
+	inc hl
+	push de
+	exx	;прячем указатель
+	pop hl	;получили адрес исходного спрайта
+	
+	call Copy2Right
+	call Copy2Left
+	call Copy2Right
+	call Copy2Left
+	call Copy2Right
+
+	exx
+	djnz _2ExportGroupBubbleSprite
+
+	exx
+	
+	ex de,hl
+	pop de	;адрес свободного места для временного буфера
+	pop ix	;адрес имени и параметров
+	ld (ix+9),e
+	ld (ix+10),d
+
+	;Высчитаем длину получившуюся
+	and a
+	sbc hl,de
+	ld (ix+11),l
+	ld (ix+12),h
+
+	push ix
+	pop hl
+	call SaveObj
+	ret
+;}	

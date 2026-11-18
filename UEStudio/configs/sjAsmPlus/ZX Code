@@ -1,0 +1,127 @@
+# --- general --------------------------------------
+# $P  - project name
+# $Pp - path to project directory
+# $Pn - project name
+# --- compile --------------------------------------
+# $I  - input full name
+# $Ip - input path
+# $In - input name
+# $Ie - input extension
+# $O  - output file
+# $Op - path to output file
+# $On - output filename (without path)
+# $Oe - output extension
+# $R  - release/debug setting for compiler
+# --- build ----------------------------------------
+# $T  - target full name
+# $Tp - target path
+# $Tn - target name
+# $O  - output file
+# $Op - path to output file
+# $On - output filename (without path)
+# $Oe - output extension
+# $R  - release/debug setting for linker
+
+[Settings]
+Category&00 = DEFAULT RUN CONFIGURATION
+Target = 
+Working Directory = .
+Command Line Arguments = 
+
+Category&01 = COMPILER OPTIONS
+SourceFile(s) = $Pn.zx
+Include Path = ..
+Save listing to = 
+Enable label in listing = No|Yes
+Save symbols list to  = 
+Save exports to = 
+Save all output to = 
+Additional Compiler Options = 
+
+Category&02 = LOGGING
+Show startup message = Yes|No
+Show messages = Show all messages|Show only error messages
+Show full path to error file = No|Yes
+
+Category&03 = OTHER
+Enable reverse POP order (as in base SjASM version) = No|Yes
+Enable processing directives from the beginning of line = No|Yes
+Encode from Windows codepage to DOS 866 (Cyrillic) = No|Yes
+
+[SettingsInfo]
+Target = Имя выходного файла. По умолчанию - совпадает с именем проекта, но с расширением ".sna"
+Working Directory = Рабочая папка
+Command Line Arguments = Командная строка запуска
+
+SourceFile(s)  = Файл(ы) для компиляции. По умолчанию - совпадает с именем проекта, но расширением ".zx"
+Save listing to = Save listing to <filename>
+Save symbols list to  = Save symbols list to <filename>
+Save exports to = Save exports to <filename> (see EXPORT pseudo-op). Note: use OUTPUT,LUA/ENDLUA and other pseudo-ops to control output
+Save all output to = Save all output to <filename> ignoring OUTPUT pseudo-ops. Note: use OUTPUT,LUA/ENDLUA and other pseudo-ops to control output
+Additional Compiler Options = Произвольные опции компиляции
+
+[SettingsReps]
+Include Path = @--inc=%s
+Save listing to = @--lst=%s
+Enable label in listing = No=|Yes=--lstlab
+Save symbols list to  = @--sym=%s
+Save exports to = @--exp=%s
+Save all output to = @--raw=%s
+
+Show startup message = Yes=|No=--nologo
+Show messages = Show all messages=|Show only error messages=--msg=error
+Show full path to error file = No=|Yes=--fullpath
+
+Enable reverse POP order (as in base SjASM version) = No=|Yes=--reversepop
+Enable processing directives from the beginning of line = No=|Yes=--dirbol
+Encode from Windows codepage to DOS 866 (Cyrillic) = No=|Yes=--dos866
+
+[Variables]
+CPATH = C:\sjAsmPlus
+Compiler Options = $(Include Path) $(Save listing to) $(Enable label in listing) $(Save symbols list to) $(Save exports to) $(Save all output to) $(Show startup message) $(Show messages) $(Show full path to error file) $(Enable reverse POP order (as in base SjASM version)) $(Enable processing directives from the beginning of line) $(Encode from Windows codepage to DOS 866 (Cyrillic)) $(Additional Compiler Options)
+
+[Environment]
+PATH = $(CPATH);%PATH%
+INCLUDE = $Pp;$(Include Path)
+
+[General]
+TargetExt = .sna
+ReleaseOut = Release
+DebugOut = Debug
+Excludes = $(Excluded Files)
+.a80 = .ASM
+.zx = .ASM
+
+[MakeCommands]
+run = Execute Application 
+makef=Show Makefile
+
+[Execute Application]
+Title = Запустить $T
+Cmd0 = $(Command Line Arguments)
+Depends = $T
+ShowWindow = 1
+DisplayConsole = 1
+
+[Build]
+Out = $T
+Depends = $In
+ReleaseFlag =
+DebugFlag = debug.zx
+Cmd0 = sjAsmPlus $(Compiler Options) $R $(SourceFile(s)) 
+ShowWindow = 1
+DisplayConsole = 1
+
+[.ASM]
+Out = $In 
+Cmd0 = sjAsmPlus $(Compiler Options) $I
+IncFiles = 1
+CaseSensitive = 0
+IncDirs = .;$(INCLUDE);
+IncKeyWords = include;
+
+[Show Makefile]
+Title=Открыть makefile
+Cmd0=uestudio $(UESMAKEFILE)
+ShowWindow = 1
+DisplayConsole = 1
