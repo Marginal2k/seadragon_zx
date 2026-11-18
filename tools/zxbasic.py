@@ -8,6 +8,9 @@ literal outside a string gets its hidden 5-byte form (0x0E + float), as the
 ROM does.  Text after REM is tokenized too, because TR-DOS commands are written
 as "RANDOMIZE USR 15619: REM : LOAD ..." and must be stored tokenized.
 Lines starting with '#' are comments.
+Directives (used to reproduce programs saved to tape after they were run):
+    !autostart <line>     autostart line written to the tape header
+    !vars <hex bytes>     contents of the variables area saved with the program
 
 usage:
     python zxbasic.py tokenize   <in.bas> <out.bin>
@@ -86,16 +89,30 @@ def tokenize_line(text):
 
 
 def tokenize(source):
+    """Program bytes only (no variables)."""
+    return parse(source)[0]
+
+
+def parse(source):
+    """Return (program, variables, autostart line or None)."""
     prog = bytearray()
+    variables = b''
+    autostart = None
     for raw in source.splitlines():
         line = raw.rstrip()
         if not line or line.lstrip().startswith('#'):
+            continue
+        if line.startswith('!vars'):
+            variables += bytes.fromhex(line[5:])
+            continue
+        if line.startswith('!autostart'):
+            autostart = int(line[10:])
             continue
         m = re.match(r'\s*(\d+)\s?(.*)$', line)
         num, body = int(m.group(1)), m.group(2)
         data = tokenize_line(body)
         prog += bytes([num >> 8, num & 0xFF, len(data) & 0xFF, len(data) >> 8]) + data
-    return bytes(prog)
+    return bytes(prog), variables, autostart
 
 
 def detokenize(data):
@@ -130,6 +147,8 @@ def detokenize(data):
             j += 1
         lines.append('%d %s' % (num, s.strip()))
         i += 4 + ln
+    if i < len(data):
+        lines.append('!vars ' + data[i:].hex(' '))
     return '\n'.join(lines) + '\n'
 
 

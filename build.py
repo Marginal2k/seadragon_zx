@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Sea Dragon build script.
 
-    python build.py              build build/SeaDragon.trd
-    python build.py --verify     ...and compare it with the 2010 release
+    python build.py              build build/SeaDragon.trd, .tzx and .tap
+    python build.py --verify     ...and compare them with the 2010 release
     python build.py --clean      remove the build directory
 
 Requirements: Python 3.8+, sjasmplus 1.20+ (https://github.com/z00m128/sjasmplus)
@@ -23,6 +23,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 
 import trd       # noqa: E402
+import tzx       # noqa: E402
 import zxbasic   # noqa: E402
 
 BUILD = os.path.join(ROOT, 'build')
@@ -137,41 +138,71 @@ def read_layout(path):
             yield line
 
 
+def source_path(src):
+    if src.startswith('bin:'):
+        return os.path.join(BIN, src[4:])
+    if src.startswith('gs:'):
+        return os.path.join(GS, src[3:])
+    return os.path.join(ROOT, src)
+
+
+def read_file(src):
+    return open(source_path(src), 'rb').read()
+
+
 def pack_trd(gs_parts, truncate):
+    """Disk image described by platform/trdos/disk.txt."""
     files = []
     for fields in read_layout(os.path.join(ROOT, 'platform', 'trdos', 'disk.txt')):
         name, ftype = fields[0], fields[1]
         if name == '@gs':
             for p in gs_parts:
-                files.append(trd.TrdFile(p, 'C', open(os.path.join(GS, p + '.C'), 'rb').read(), int(fields[2])))
-            continue
-        src = fields[3]
-        if ftype == 'B':
-            prog = zxbasic.tokenize(open(os.path.join(ROOT, src), encoding='utf-8').read())
+                files.append(trd.TrdFile(p, 'C', read_file('gs:' + p + '.C'), int(fields[2])))
+        elif ftype == 'B':
+            prog = zxbasic.tokenize(open(source_path(fields[3]), encoding='utf-8').read())
             files.append(trd.TrdFile(name, 'B', prog, len(prog)))
-            continue
-        if src.startswith('bin:'):
-            path = os.path.join(BIN, src[4:])
-        elif src.startswith('gs:'):
-            path = os.path.join(GS, src[3:])
         else:
-            path = os.path.join(ROOT, src)
-        files.append(trd.TrdFile(name, ftype, open(path, 'rb').read(), int(fields[2])))
-    image = trd.build(files, truncate=truncate)
+            files.append(trd.TrdFile(name, ftype, read_file(fields[3]), int(fields[2])))
     out = os.path.join(BUILD, 'SeaDragon.trd')
-    open(out, 'wb').write(image)
+    open(out, 'wb').write(trd.build(files, truncate=truncate))
     return out
 
 
-def verify(image_path):
+def pack_tape(gs_parts):
+    """Tape images (.tzx and .tap) described by platform/tape/tape.txt."""
+    tape = tzx.Tape()
+    for line in open(os.path.join(ROOT, 'platform', 'tape', 'tape.txt'), encoding='utf-8'):
+        if line.startswith('!text '):
+            tape.text(line[6:].strip())
+            continue
+        fields = line.split('#', 1)[0].split()
+        if not fields:
+            continue
+        name, ftype, start, pause = fields[0], fields[1], fields[2], int(fields[3])
+        if name.startswith('@gs:'):
+            for p in gs_parts:
+                if p.startswith(name[4:]):
+                    tape.add(tzx.code(p, read_file('gs:' + p + '.C'), int(start)), pause)
+        elif ftype == 'B':
+            prog, variables, autostart = zxbasic.parse(open(source_path(fields[4]), encoding='utf-8').read())
+            tape.add(tzx.program(name, prog, variables, autostart), pause)
+        else:
+            tape.add(tzx.code(name, read_file(fields[4]), int(start)), pause)
+    out = os.path.join(BUILD, 'SeaDragon.tzx')
+    open(out, 'wb').write(tape.tzx())
+    open(os.path.join(BUILD, 'SeaDragon.tap'), 'wb').write(tape.tap())
+    return out
+
+
+def verify_trd(image_path):
     ref_dir = os.path.join(ROOT, 'reference')
     want = open(os.path.join(ref_dir, 'SeaDragon.trd.sha256')).read().split()[0]
     image = open(image_path, 'rb').read()
     got = hashlib.sha256(image).hexdigest()
     if got == want:
-        print('verify: OK, image is identical to the 2010 release (sha256 %s)' % got[:16])
+        print('verify: OK, SeaDragon.trd is identical to the 2010 release (sha256 %s)' % got[:16])
         return True
-    print('verify: FAILED, image differs from the 2010 release')
+    print('verify: FAILED, SeaDragon.trd differs from the 2010 release')
     ref = {}
     for line in open(os.path.join(ref_dir, 'files.md5')):
         md5, name = line.split()
@@ -188,6 +219,16 @@ def verify(image_path):
     for key in ref:
         if key not in seen:
             print('  missing      %s' % key)
+    return False
+
+
+def verify_tzx(path):
+    want = open(os.path.join(ROOT, 'reference', 'SeaDragon.tzx.sha256')).read().split()[0]
+    got = hashlib.sha256(open(path, 'rb').read()).hexdigest()
+    if got == want:
+        print('verify: OK, SeaDragon.tzx is identical to the 2010 release (sha256 %s)' % got[:16])
+        return True
+    print('verify: FAILED, SeaDragon.tzx differs from the 2010 release')
     return False
 
 
@@ -221,8 +262,14 @@ def main():
     print('* writing TR-DOS image')
     image = pack_trd(parts, truncate=not args.full_disk)
     print('  ' + rel(image))
-    if args.verify and not verify(image):
-        sys.exit(1)
+    print('* writing tape images')
+    tape = pack_tape(parts)
+    print('  ' + rel(tape) + ', ' + rel(tape)[:-4] + '.tap')
+    if args.verify:
+        ok = verify_trd(image) if not args.full_disk else True
+        ok = verify_tzx(tape) and ok
+        if not ok:
+            sys.exit(1)
 
 
 if __name__ == '__main__':
