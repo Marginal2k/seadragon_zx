@@ -2,17 +2,15 @@
 """Sea Dragon build script.
 
     python build.py              build build/SeaDragon.trd, .tzx and .tap
-    python build.py --verify     ...and compare them with the 2010 release
     python build.py --clean      remove the build directory
 
+The byte-exact rebuild of the 2010 release lives at the git tag `release-2010`
+(python build.py --verify there).
+
 Requirements: Python 3.8+, sjasmplus 1.20+ (https://github.com/z00m128/sjasmplus)
-and a packer:
-  * ZX0 (default)  - `zx0` in PATH or tools/bin/zx0.exe  (https://github.com/einar-saukas/ZX0)
-  * MegaLZ         - tools/bin/MegaLZ.exe, used by --packer megalz and --verify:
-                     the 2010 release was packed with MegaLZ.
-On Linux/macOS the bundled .exe files are run via wine unless a native tool is in PATH.
-Locations of the tools can be overridden with the SJASMPLUS, ZX0 and MEGALZ
-environment variables.
+and the ZX0 packer (`zx0` in PATH or tools/bin/zx0.exe, https://github.com/einar-saukas/ZX0;
+on Linux/macOS the bundled .exe is run via wine unless a native zx0 is in PATH).
+Tool locations can be overridden with the SJASMPLUS and ZX0 environment variables.
 """
 import argparse
 import hashlib
@@ -69,14 +67,11 @@ def run(cmd, **kw):
 
 
 class Packer:
-    """Compresses a file with ZX0 or MegaLZ (the packer runs in dst's directory)."""
+    """ZX0 compressor (runs in the cache directory)."""
 
-    def __init__(self, kind):
-        self.kind = kind
-        if kind == 'zx0':
-            self.tool = find_tool('ZX0', ['zx0'], [os.path.join(ROOT, 'tools', 'bin', 'zx0.exe')])
-        else:
-            self.tool = find_tool('MEGALZ', ['megalz'], [os.path.join(ROOT, 'tools', 'bin', 'MegaLZ.exe')])
+    def __init__(self):
+        self.kind = 'zx0'
+        self.tool = find_tool('ZX0', ['zx0'], [os.path.join(ROOT, 'tools', 'bin', 'zx0.exe')])
 
     def pack(self, src, dst):
         """Pack with a cache in build/cache keyed by packer + input (ZX0 is slow on big samples)."""
@@ -86,33 +81,20 @@ class Packer:
         if not os.path.exists(cached):
             os.makedirs(os.path.dirname(cached), exist_ok=True)
             tmp = cached + '.tmp'
-            if self.kind == 'megalz':
-                megalz(self.tool, src, tmp)
-            else:
-                work = tmp + '.in'
-                shutil.copyfile(src, work)
-                if os.path.exists(tmp):
-                    os.remove(tmp)
-                run(self.tool + ['-f', os.path.basename(work), os.path.basename(tmp)], cwd=os.path.dirname(tmp))
-                os.remove(work)
+            work = tmp + '.in'
+            shutil.copyfile(src, work)
+            if os.path.exists(tmp):
+                os.remove(tmp)
+            run(self.tool + ['-f', os.path.basename(work), os.path.basename(tmp)], cwd=os.path.dirname(tmp))
+            os.remove(work)
             os.replace(tmp, cached)
         shutil.copyfile(cached, dst)
 
     def pack_with_length(self, src, dst):
-        """Packed data for the GS loader: ZX0 parts carry a 2-byte length prefix
-        (the MegaLZ loader finds the end of the stream by itself)."""
+        """Packed data for the GS loader: a 2-byte length prefix, then the ZX0 stream."""
         self.pack(src, dst)
-        if self.kind == 'zx0':
-            data = open(dst, 'rb').read()
-            open(dst, 'wb').write(len(data).to_bytes(2, 'little') + data)
-
-
-def megalz(tool, src, dst):
-    """Pack src into dst with MegaLZ (the packer writes next to its input, so work in dst's dir)."""
-    tmp = dst + '.in'
-    shutil.copyfile(src, tmp)
-    run(tool + [os.path.basename(tmp), os.path.basename(dst)], cwd=os.path.dirname(dst))
-    os.remove(tmp)
+        data = open(dst, 'rb').read()
+        open(dst, 'wb').write(len(data).to_bytes(2, 'little') + data)
 
 
 def delta_encode(data):
@@ -262,49 +244,8 @@ def pack_tape(gs_parts):
     return out
 
 
-def verify_trd(image_path):
-    ref_dir = os.path.join(ROOT, 'reference')
-    want = open(os.path.join(ref_dir, 'SeaDragon.trd.sha256')).read().split()[0]
-    image = open(image_path, 'rb').read()
-    got = hashlib.sha256(image).hexdigest()
-    if got == want:
-        print('verify: OK, SeaDragon.trd is identical to the 2010 release (sha256 %s)' % got[:16])
-        return True
-    print('verify: FAILED, SeaDragon.trd differs from the 2010 release')
-    ref = {}
-    for line in open(os.path.join(ref_dir, 'files.md5')):
-        md5, name = line.split()
-        ref[name] = md5
-    seen = set()
-    for name, ext, start, length, data in trd.read(image):
-        key = '%s.%s' % (name, ext)
-        seen.add(key)
-        md5 = hashlib.md5(data[:length]).hexdigest()
-        if key not in ref:
-            print('  extra file   %s' % key)
-        elif ref[key] != md5:
-            print('  differs      %s' % key)
-    for key in ref:
-        if key not in seen:
-            print('  missing      %s' % key)
-    return False
-
-
-def verify_tzx(path):
-    want = open(os.path.join(ROOT, 'reference', 'SeaDragon.tzx.sha256')).read().split()[0]
-    got = hashlib.sha256(open(path, 'rb').read()).hexdigest()
-    if got == want:
-        print('verify: OK, SeaDragon.tzx is identical to the 2010 release (sha256 %s)' % got[:16])
-        return True
-    print('verify: FAILED, SeaDragon.tzx differs from the 2010 release')
-    return False
-
-
 def main():
     ap = argparse.ArgumentParser(description='Build Sea Dragon')
-    ap.add_argument('--verify', action='store_true',
-                    help='build the release profile (MegaLZ, gap fill) and compare with the 2010 release')
-    ap.add_argument('--packer', choices=['zx0', 'megalz'], default='zx0', help='compressor (default: zx0)')
     ap.add_argument('--clean', action='store_true', help='remove the build directory and exit')
     ap.add_argument('--lang', default='en', help='text language (directory in src/lang)')
     ap.add_argument('--full-disk', action='store_true', help='write a full 640K image instead of a truncated one')
@@ -315,19 +256,11 @@ def main():
         shutil.rmtree(BUILD, ignore_errors=True)
         return
     sjasm = find_tool('SJASMPLUS', ['sjasmplus'], [r'C:\sjasmplus\sjasmplus.exe'])
-    if args.verify:
-        if args.lang != 'en' or args.full_disk or args.defines:
-            sys.exit('error: --verify builds the original release profile only')
-        args.packer = 'megalz'
-    packer = Packer(args.packer)
+    packer = Packer()
     defines = list(args.defines)
-    if args.packer == 'megalz':
-        defines.append('PACKER_MEGALZ')
-    if not args.verify:
-        defines.append('NO_GAP_FILL')    # gap garbage is reproduced for the release profile only
 
     os.makedirs(BUILD, exist_ok=True)
-    print('* packing screens (%s)' % args.packer)
+    print('* packing screens')
     pack_screens(packer)
     print('* packing General Sound data')
     parts = pack_gs(packer)
@@ -343,11 +276,6 @@ def main():
     print('* writing tape images')
     tape = pack_tape(parts)
     print('  ' + rel(tape) + ', ' + rel(tape)[:-4] + '.tap')
-    if args.verify:
-        ok = verify_trd(image) if not args.full_disk else True
-        ok = verify_tzx(tape) and ok
-        if not ok:
-            sys.exit(1)
 
 
 if __name__ == '__main__':

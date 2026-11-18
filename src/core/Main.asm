@@ -4,6 +4,7 @@
 ;ВНИМАНИЕ! процедура InitLandscape запускать нужно только 1 раз
 Init	;{
 	DI
+	call DetectSoundDevices
 
 	ld a,#10 | AY_MUSIC_PAGE
 	ld (MusicPage),a
@@ -49,6 +50,43 @@ Init	;{
 	call MusicEvent
 
 	jp MainMenu
+;}
+
+;Определяет доступные звуковые устройства и выбирает лучшее по умолчанию.
+;Бипер есть всегда; AY - если есть 128K (AY-плееры и эффекты лежат в доп. страницах,
+;на 48K вместо них стоят заглушки RET); бит GS ставит загрузчик.
+DetectSoundDevices ;{
+	ld bc,#7FFD
+	ld hl,#FFFF		;свободный байт в страницах 0 и 1
+	ld a,#10 | DEFAULT_PAGE
+	out (c),a
+	ld (hl),#55
+	ld a,#10 | AY_SOUND_PAGE
+	out (c),a
+	ld (hl),#AA
+	ld a,#10 | DEFAULT_PAGE
+	out (c),a
+	ld a,(AvailableDevices)
+	and 1<<VARIABLES_SOUND_DEVICE_BIT_GS
+	or 1<<VARIABLES_SOUND_DEVICE_BIT_BEEPER
+	bit 0,(hl)		;#55 - страницы разные, есть 128K; #AA - 48K
+	jr z,_1DetectSoundDevices
+	or 1<<VARIABLES_SOUND_DEVICE_BIT_AY
+_1DetectSoundDevices
+	ld (AvailableDevices),a
+	;лучшее доступное устройство: старший установленный бит
+	ld b,1<<VARIABLES_SOUND_DEVICE_BIT_GS
+_2DetectSoundDevices
+	ld c,a
+	and b
+	jr nz,_3DetectSoundDevices
+	ld a,c
+	srl b
+	jr _2DetectSoundDevices
+_3DetectSoundDevices
+	ld (MusicDevice),a
+	ld (SoundDevice),a
+	ret
 ;}
 
 ;Обнуляет переменные игрока и начинает уровень

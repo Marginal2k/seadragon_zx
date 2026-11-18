@@ -16,9 +16,6 @@
 ;----------------------------------------------------------
 ; Main code, page DEFAULT_PAGE + low memory (seadrag8.C)
 	page DEFAULT_PAGE
-	ifndef NO_GAP_FILL
-	include "legacy/GapFill.asm"
-	endif
 
 	ORG START_ORG
 

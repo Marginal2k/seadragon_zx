@@ -497,9 +497,11 @@ _1PrnAboutTick
 	jr _2PrnAboutTick
 ;}
 
-;Расчитывает след. звуковое устройство вывода 
+;Расчитывает след. звуковое устройство вывода (OFF -> BP -> AY -> GS -> OFF),
+;пропуская устройства, которых нет в AvailableDevices
 ;IN:	a - устройство
 ;OUT:	a - след. устройство
+;	b - испорчен
 IncSoundDevice ;{
 	or a
 	jr nz,_1IncSoundDevice
@@ -507,7 +509,13 @@ IncSoundDevice ;{
 _1IncSoundDevice	
 	rla
 	and (1<<VARIABLES_SOUND_DEVICE_BIT_BEEPER) or (1<<VARIABLES_SOUND_DEVICE_BIT_AY) or (1<<VARIABLES_SOUND_DEVICE_BIT_GS)
-	ret
+	ret z			;OFF доступен всегда
+	ld b,a
+	ld a,(AvailableDevices)
+	and b
+	ld a,b
+	ret nz
+	jr IncSoundDevice
 ;}
 
 MenuClickEffect ;{

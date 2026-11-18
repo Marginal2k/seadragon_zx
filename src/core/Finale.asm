@@ -182,17 +182,9 @@ ScrollAttr ;{
 ;IN:	hl - сжатая картинка
 DepackScreen ;{
 	ld de,#4000
-	ifdef PACKER_MEGALZ
-	jr MEGALZ_DEPACK
-	else
 	jp dzx0_standard
-	endif
 ;}
-	ifdef PACKER_MEGALZ
-	include "lib/megalz_dec40.asm"
-	else
 	include "lib/dzx0_standard.asm"
-	endif
 	
 ;LoseStringFull	db 22
 ;		MacroDWAddressScreen 12, 8, 0	

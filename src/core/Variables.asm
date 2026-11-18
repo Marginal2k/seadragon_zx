@@ -82,6 +82,11 @@ SoundDevice		db 1	;db 1<<VARIABLES_SOUND_DEVICE_BIT_AY	;1<<VARIABLES_SOUND_DEVIC
 ;счетчик для смены надписи About
 AboutCounter		db 0
 
+;Доступные звуковые устройства (биты как в MusicDevice/SoundDevice).
+;Загрузчик ставит бит GS, если закачал сэмплы в General Sound;
+;Init добавляет бипер всегда и AY при наличии 128K (см. DetectSoundDevices).
+AvailableDevices	db 0
+
 ;Номер страницы где находится музыкальные модули и сам проигрыватель
 ;MusicPage		db AY_MUSIC_PAGE
 ;Номер страницы где находится звуковые эффекты и сам проигрыватель
