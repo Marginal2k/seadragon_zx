@@ -1,5 +1,8 @@
-# TR-DOS boot: the REM line holds the boot stub (src/loader/DiskLayout.asm),
-# line 20 starts it wherever the program is (PROG + 5). Saved with autostart.
+# TR-DOS boot. The boot stub (src/loader/DiskLayout.asm) is saved as the variables
+# area, right after the program; VARS (23627) points at it, so the listing is one
+# clean line. Saved with autostart.
+# PEEK inside the VAL string must be a token (\xBE), not letters: VAL would take
+# the letters for a variable name.
 !autostart 10
-10 REM {BIN:boot_stub_trdos.C}
-20 RANDOMIZE USR (PEEK VAL "23635"+VAL "256"*PEEK VAL "23636"+VAL "5")
+!vars {BINHEX:boot_stub_trdos.C}
+10 RANDOMIZE USR VAL "\xBE23627+256*\xBE23628"

@@ -1,4 +1,4 @@
-"""ZX Spectrum 48 BASIC tokenizer / detokenizer.
+r"""ZX Spectrum 48 BASIC tokenizer / detokenizer.
 
 Text format (UTF-8/ASCII, one program line per text line):
     10 CLEAR VAL "24575": RESTORE
@@ -7,7 +7,8 @@ keyword are not stored (exactly like the Spectrum editor does).  Every numeric
 literal outside a string gets its hidden 5-byte form (0x0E + float), as the
 ROM does.  Text after REM is tokenized too, because TR-DOS commands are written
 as "RANDOMIZE USR 15619: REM : LOAD ..." and must be stored tokenized.
-Lines starting with '#' are comments.
+\xNN gives a raw byte, also inside strings: VAL "\xBE23627" is VAL "PEEK 23627"
+with PEEK as a token, as VAL needs it.  Lines starting with '#' are comments.
 Directives (used to reproduce programs saved to tape after they were run):
     !autostart <line>     autostart line written to the tape header
     !vars <hex bytes>     contents of the variables area saved with the program
@@ -58,7 +59,8 @@ def tokenize_line(text):
             continue
         if c == '"':
             j = text.index('"', i + 1)
-            out += text[i:j + 1].encode('latin1')
+            out += re.sub(r'\\x([0-9A-Fa-f]{2})', lambda m: chr(int(m.group(1), 16)),
+                          text[i:j + 1]).encode('latin1')
             i = j + 1
             continue
         if c == ' ':
