@@ -1,9 +1,0 @@
-	display $, /D, " ", $, "                Модуль: RobotControlData.zx"
-
-	
-RobotControlData
-	INCTRD "SeaDragon.trd", "RControl.C"
-	;db 1<<CONTROL_BIT_RIGHT, 20
-	org $-2
-	dw 0
-

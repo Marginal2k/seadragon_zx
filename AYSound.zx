@@ -1,8 +1,0 @@
-	display $, " ", /D, $, "                Размер=", /D, EndAYSound - $, " AYSound.zx"
-
-	ifdef ENABLE_AY_SOUND_EFFECTS
-	include "ayfxplay.a80"
-AYSoundEffectsBank
-	incbin "ayEffects.afb"
-	endif
-EndAYSound

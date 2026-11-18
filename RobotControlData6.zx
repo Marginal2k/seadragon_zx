@@ -1,6 +1,0 @@
-	display $, " ", /D, $, "                Размер=", /D, EndRobotControlData6 - $, " RobotControlData6.zx"
-
-RobotControlData6
-	INCTRD "SeaDragon.trd", "RbtData6.C", 0, 92
-	dw 0	;и вместо него вставляем терминатор
-EndRobotControlData6

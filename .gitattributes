@@ -1,0 +1,21 @@
+* text=auto eol=lf
+*.asm text eol=lf
+*.bas text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.txt text eol=lf
+*.bat text eol=crlf
+# incbin'ed into the game as-is (CRLF line breaks are part of the data)
+src/lang/*/Titles.txt -text
+# binary assets
+*.bin binary
+*.scr binary
+*.fnt binary
+*.pt3 binary
+*.afb binary
+*.mod binary
+*.raw binary
+*.bbsong binary
+*.exe binary
+*.trd binary
+*.tzx binary

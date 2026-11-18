@@ -1,0 +1,28 @@
+# TR-DOS disk layout, in catalogue order.
+#
+#   name      type  start   source
+#
+# type  B = BASIC program (source is a .bas text, tokenized at build time)
+#       C = code block, start = load address
+# source prefixes:
+#   bin:   binaries produced by sjasmplus   (build/bin)
+#   gs:    General Sound data parts          (build/gs, made from assets/gs)
+#   other  paths are relative to the repository root
+#
+# "@gs" expands to every General Sound part (m01_0, s01_0, s02_0, s02_1, ...),
+# all loaded at GENERAL_SOUND_LOADER_DATA by boot_gs.bas.
+
+# --- loader with General Sound support: RUN "SEADRAGG"
+SEADRAGG  B     -       platform/trdos/boot_gs.bas
+seadrag1  C     16384   assets/screens/Loading.scr
+seadrag2  C     25200   bin:seadrag2.C
+@gs       C     26000
+
+# --- main loader: RUN "SEADRAGN" (also chained from SEADRAGG)
+SEADRAGN  B     -       platform/trdos/boot.bas
+seadrag3  C     16384   assets/screens/Loading.scr
+seadrag4  C     49152   bin:seadrag4.C
+seadrag5  C     49152   bin:seadrag5.C
+seadrag6  C     49152   bin:seadrag6.C
+seadrag7  C     49152   bin:seadrag7.C
+seadrag8  C     24576   bin:seadrag8.C
