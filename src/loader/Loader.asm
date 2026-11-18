@@ -1,39 +1,60 @@
 ; Sea Dragon machine-code loader.
 ;
 ; Assembled several times from SeaDragon.asm, once per medium:
-;   LOADER_TRDOS    - files are looked up in the TR-DOS catalogue by name
+;   LOADER_TRDOS    - monoblock: everything lies in sectors right after the loader;
+;                     the start is taken from #5CF4, data are read with #3D13 / C=5
 ;   LOADER_TAPE     - headerless tape blocks in a fixed order, cut into TAPE_CHUNK pieces
 ;   LOADER_TAPE_GS  - (with LOADER_TAPE) the tape also carries the General Sound data
 ;
+; Everything except the loader and the GS uploader is packed with ZX0.
+;
 ; Memory while loading:
-;   #4000  screen                  #5F00  final stub (+ stack below it)
-;   #6270  GS uploader (sd_gs)     #6700  GS data part (unpacked, <= 16000 bytes)
-;   #8000  picture for the reveal  #9B00  reveal map (768)
-;   #B000  this loader (< #BF00)   #BF00  TR-DOS catalogue sector
-;   packed GS part: moved to the very top of memory before unpacking (>= #C000)
+;   #4000  screen                  #5F00  stub with the ZX0 depacker (+ stack below it)
+;   #6000  this loader (< #7000)   #7000  packed 128K page / GS uploader (sd_gs)
+;   #7400  GS data part (unpacked, <= 16000 bytes; the packed copy goes to the top of memory)
+;   #8000  picture for the reveal  #9B00  reveal map (768)   #A000  packed picture
+;   main block: packed data at the end of #6000..MainBlockEnd, unpacked in place
 ;
 ; Steps:
-;   1. load the picture, reveal it with a wave (random direction every time);
+;   1. blue screen with the title; load the picture, reveal it with a wave
+;      (random direction every time);
 ;   2. detect 128K and General Sound; with GS: load the uploader and send the
 ;      module and samples to GS (no questions asked);
-;   3. load the 128K pages 3, 1, 4, 6 at #C000 (disk: 128K only; tape: always,
-;      the blocks cannot be skipped) and the main block at #6000;
-;      the 4K of the main block that covers this loader (#B000-#BFFF) is loaded
-;      last, by a small stub copied below #6000;
-;   4. the stub tells the game whether GS is ready (AvailableDevices) and starts it.
+;   3. load and unpack the 128K pages 3, 1, 4, 6 at #C000 (disk: 128K only;
+;      tape: always, the blocks cannot be skipped);
+;   4. load the packed main block; the stub below #6000 unpacks it over the
+;      loader, tells the game whether GS is ready (AvailableDevices) and starts it.
 ; A progress bar under the picture shows the amount loaded (in 256-byte units).
 
 LOADER_STUB	= #5F00
 BAR_ADDRESS	= #53E7		;знакоместо (23, 7), пиксельная строка 3
 BAR_CELLS	= 18		;ширина в знакоместах (колонки 7..24 картинки пусты)
-MAIN_LOW_SIZE	= LOADER_ORG - START_ORG		;до загрузчика
-MAIN_HIGH_SIZE	= MainBlockEnd - #C000			;после загрузчика
+MAIN_PACKED_ADDR = MainBlockEnd + PACKED_MAIN_DELTA - PACKED_MAIN_SIZE	;распаковка на месте
 
 	org LOADER_ORG
 LoaderStart
 	di
 	ld sp,LOADER_STUB
 	ei
+	ifdef LOADER_TRDOS
+	;сектор сразу за загрузчиком - начало данных моноблока
+	ld de,(#5CF4)
+	ld l,d
+	ld h,0
+	add hl,hl
+	add hl,hl
+	add hl,hl
+	add hl,hl
+	ld a,l
+	or e
+	ld l,a
+	ld (BaseSector),hl
+	endif
+	;заглушка с распаковщиком - сразу, распаковщик нужен всем
+	ld hl,StubCode
+	ld de,LOADER_STUB
+	ld bc,StubCodeEnd - StubCode
+	ldir
 
 	;--- синий экран и бордюр, внизу название и автор
 	ld a,1
@@ -57,8 +78,11 @@ LoaderStart
 
 	;--- картинка: в буфер, затем проявление волной
 	ld hl,FileScreen
-	ld de,REVEAL_PICTURE
+	ld de,SCREEN_PACKED
 	call LoadFile
+	ld hl,SCREEN_PACKED
+	ld de,REVEAL_PICTURE
+	call dzx0_standard
 	call WaveReveal
 
 	call Detect128
@@ -110,27 +134,28 @@ NextPage
 	jr z,PagesDone
 	call SetPage
 	push hl
-	ld de,#C000
+	ld de,PAGE_PACKED
 	call LoadFile
+	ld hl,PAGE_PACKED
+	ld de,#C000
+	call dzx0_standard
 	pop hl
 	ld de,FILE_ENTRY_SIZE
 	add hl,de
 	jr NextPage
 PagesDone
 
-	;--- основной блок: всё, кроме 4K под загрузчиком
+	;--- основной блок: сжатый - в конец своей области
 	ld a,DEFAULT_PAGE
 	call SetPage
-	call LoadMain
+	ld hl,FileMain
+	ld de,MAIN_PACKED_ADDR
+	call LoadFile
 
-	;--- заглушка ниже #6000 догружает #B000-#BFFF и запускает игру
+	;--- заглушка ниже #6000 распаковывает его поверх загрузчика и запускает игру
 	ld a,(GsReady)
 	and 1<<VARIABLES_SOUND_DEVICE_BIT_GS
-	ld (StubCode + StubGs - LOADER_STUB + 1),a
-	ld hl,StubCode
-	ld de,LOADER_STUB
-	ld bc,StubCodeEnd - StubCode
-	ldir
+	ld (StubGs + 1),a
 	jp LOADER_STUB
 
 ;--------------------------------------------------------------------------------
@@ -278,15 +303,14 @@ _5ProgressInit
 ;IN:	de - запись файла, hl - сумма
 ;OUT:	hl += (длина + 255) / 256, de -> следующая запись
 AddUnits
-	push hl
-	ld hl,9
-	add hl,de
+	ex de,hl
 	ld a,(hl)			;младший байт длины
 	inc hl
 	ld b,(hl)			;старший
 	inc hl
+	inc hl
+	inc hl
 	ex de,hl			;de -> след. запись
-	pop hl
 	add a,#FF			;CY, если младший байт не 0
 	ld a,b
 	adc a,0
@@ -399,87 +423,44 @@ _2Mul16
 ;--------------------------------------------------------------------------------
 	ifdef LOADER_TRDOS
 ;Загрузка файла целиком.
-;IN:	hl - запись файла (8 байт имени + 1 байт типа + 2 байта длины), de - адрес
+;IN:	hl - запись файла (2 байта длины, 2 байта смещения в секторах), de - адрес
 LoadFile
 	push de
-	call FindFile
+	call FilePosition
 	pop hl
 	jr ReadSectors
 
-;Основной блок: секторы 0..79 -> #6000, 96..конец -> #C000, 80..95 - заглушке
-LoadMain
-	ld hl,FileMain
-	call FindFile			;de - позиция, b - секторов
-	ld a,b
-	sub MAIN_LOW_SIZE / 256 + 16
-	push af				;секторов после загрузчика
-	ld b,MAIN_LOW_SIZE / 256
-	ld hl,START_ORG
-	call ReadSectors		;de - позиция сразу после прочитанного
-	ld (StubCode + StubPosition - LOADER_STUB + 1),de
-	ld a,16
-	call AdvancePosition
-	pop af
-	ld b,a
-	ld hl,#C000
-	call ReadSectors
-	ld a,16				;последние 4K считаем сразу
-	jp ProgressAdd
-
-;Поиск файла в каталоге
+;Позиция файла в моноблоке
 ;IN:	hl - запись файла
 ;OUT:	d - дорожка, e - сектор, b - число секторов
-FindFile
-	ld (FileName),hl
-	ld de,0				;d - дорожка 0, e - сектор каталога 0..7
-_1FindFile
-	push de
-	ld hl,CATALOG_BUFFER
-	ld bc,#0105			;b - 1 сектор, c - 5: чтение секторов
-	call #3D13
-	pop de
-	ld ix,CATALOG_BUFFER
-	ld b,16
-_2FindFile
-	ld a,(ix+0)
-	or a
-	jr z,FileNotFound		;конец каталога
-	push bc
-	push de
-	push ix
-	pop hl
-	ld de,(FileName)
-	ld b,9
-_3FindFile
-	ld a,(de)
-	cp (hl)
-	jr nz,_4FindFile
+FilePosition
+	ld a,(hl)
 	inc hl
-	inc de
-	djnz _3FindFile
-	pop de
-	pop bc
-	ld b,(ix+13)
-	ld e,(ix+14)
-	ld d,(ix+15)
+	ld b,(hl)
+	inc hl
+	add a,#FF			;CY, если младший байт длины не 0
+	ld a,b
+	adc a,0
+	ld b,a
+	ld e,(hl)
+	inc hl
+	ld d,(hl)
+	ld hl,(BaseSector)
+	add hl,de			;логический сектор = дорожка * 16 + сектор
+	ld a,l
+	and 15
+	ld e,a
+	ld a,l
+	srl h
+	rra
+	srl h
+	rra
+	srl h
+	rra
+	srl h
+	rra
+	ld d,a
 	ret
-_4FindFile
-	pop de
-	pop bc
-	push de
-	ld de,16
-	add ix,de
-	pop de
-	djnz _2FindFile
-	inc e
-	ld a,e
-	cp 8
-	jr c,_1FindFile
-FileNotFound
-	ld a,2				;красный бордюр: файла нет на диске
-	out (#FE),a
-	di
-	halt
 
 ;Чтение секторов кусками по 16 с индикатором.
 ;IN:	d - дорожка, e - сектор, b - число секторов, hl - адрес
@@ -528,32 +509,16 @@ _2AdvancePosition
 	ld e,a
 	ret
 
-FileName	dw 0
+BaseSector	dw 0
 
-;Заглушка: копируется в LOADER_STUB
-StubCode
-	disp LOADER_STUB
-StubPosition
-	ld de,#0000
-	ld hl,LOADER_ORG
-	ld bc,#1005			;16 секторов
-	call #3D13
-StubGs
-	ld a,#00
-	ld (AvailableDevices),a
-	jp Start
-	ent
-StubCodeEnd
 	endif
 
 ;--------------------------------------------------------------------------------
 	ifdef LOADER_TAPE
 ;Загрузка блоками по TAPE_CHUNK байт (каждый - отдельный блок без заголовка).
-;IN:	hl - запись файла (8 байт имени + 1 байт типа + 2 байта длины), de - адрес
+;IN:	hl - запись файла (2 байта длины, 2 байта смещения - не используется), de - адрес
 LoadFile
 	push de
-	ld de,9
-	add hl,de
 	ld e,(hl)
 	inc hl
 	ld d,(hl)
@@ -599,34 +564,6 @@ TapeError
 	rst 8				;R Tape loading error
 	db #1A
 
-;Основной блок на ленте: куски до загрузчика, куски после него, кусок #B000 - последним
-LoadMain
-	ld hl,START_ORG
-	ld de,MAIN_LOW_SIZE
-	call LoadRange
-	ld hl,#C000
-	ld de,MAIN_HIGH_SIZE
-	call LoadRange
-	ld a,16
-	jp ProgressAdd
-
-;Заглушка: копируется в LOADER_STUB
-StubCode
-	disp LOADER_STUB
-	ld ix,LOADER_ORG
-	ld de,TAPE_CHUNK
-	ld a,#FF
-	scf
-	call #0556
-	jr c,StubGs
-	rst 8
-	db #1A
-StubGs
-	ld a,#00
-	ld (AvailableDevices),a
-	jp Start
-	ent
-StubCodeEnd
 	endif
 
 ;Печать строки шрифтом игры (assets/fonts/main.png, символы 32..127)
@@ -665,42 +602,56 @@ LoaderFont	incbin "fonts/main.fnt"
 
 	include "loader/WaveReveal.asm"
 
+;Заглушка: копируется в LOADER_STUB в самом начале. Распаковщик ZX0 из неё
+;зовёт и сам загрузчик; в конце она распаковывает основной блок на место
+;(поверх загрузчика) и запускает игру.
+StubCode
+	disp LOADER_STUB
+	ld hl,MAIN_PACKED_ADDR
+	ld de,START_ORG
+	call dzx0_standard
+StubGs
+	ld a,#00
+	ld (AvailableDevices),a
+	jp Start
+	include "lib/dzx0_standard.asm"
+	ent
+StubCodeEnd
+
 Is128	db 0
 GsReady	db 0		;GS найден - закачиваем
 GsLoad	db 0		;данные GS читаются (с GS или с ленты с данными GS)
 Done	dw 0
 Scale	dw 0
 
-;Файлы: 8 байт имени, 1 байт типа, 2 байта длины
-FILE_ENTRY_SIZE	= 11
-FileScreen	db "sd_scr  C"
-		dw 6912
-FileGsUploader	db "sd_gs   C"
-		dw @GSL.EndGsUploader - @GSL.GSLoader
-FileMain	db "sd_main C"
-		dw MainBlockEnd - START_ORG
+;Файлы: 2 байта длины, 2 байта смещения в секторах от начала данных моноблока
+;(смещения - src/loader/DiskLayout.asm)
+FILE_ENTRY_SIZE	= 4
+FileScreen	dw PACKED_SCREEN_SIZE, OFS_SCREEN
+FileGsUploader	dw @GSL.EndGsUploader - @GSL.GSLoader, OFS_GS
+FileMain	dw PACKED_MAIN_SIZE, OFS_MAIN
 ;Страницы 128K в порядке загрузки: номер страницы, файл
 PageList
 		db AY_MUSIC_PAGE
-		db "sd_p3   C"
-		dw AYMusicPageEnd - #C000
+		dw PACKED_P3_SIZE, OFS_P3
 		db AY_SOUND_PAGE
-		db "sd_p1   C"
-		dw AYSoundPageEnd - #C000
+		dw PACKED_P1_SIZE, OFS_P1
 		db IO_PAGE
-		db "sd_p4   C"
-		dw IOPageEnd - #C000
+		dw PACKED_P4_SIZE, OFS_P4
 		db AY_MELODY_PAGE
-		db "sd_p6   C"
-		dw AYMelodyPageEnd - #C000
+		dw PACKED_P6_SIZE, OFS_P6
 		db #FF
 
 LoaderEnd
-	if LoaderEnd > CATALOG_BUFFER
+	if LoaderEnd > PAGE_PACKED
 		assert 0
-		display "Ошибка: загрузчик не помещается в #B000-#BEFF"
+		display "Ошибка: загрузчик не помещается в #6000-#6FFF"
 	endif
-	if LOADER_ORG != START_ORG + 5 * TAPE_CHUNK || MainBlockEnd <= #C000
+	if StubCodeEnd - StubCode > LOADER_ORG - LOADER_STUB
 		assert 0
-		display "Ошибка: загрузчик должен занимать ровно 6-й кусок основного блока"
+		display "Ошибка: заглушка не помещается под загрузчиком"
+	endif
+	if MAIN_PACKED_ADDR < LoaderEnd
+		assert 0
+		display "Ошибка: сжатый основной блок налезает на загрузчик"
 	endif

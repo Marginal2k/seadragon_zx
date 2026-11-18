@@ -894,10 +894,11 @@ SCROLL_WINDOW_Y			= 0
 SCROLL_WINDOW_WIDTH		= 32
 SCROLL_WINDOW_HEIGHT		= 24
 
-GENERAL_SOUND_LOADER_START	= 25200
-GENERAL_SOUND_LOADER_DATA	= #6700		;буфер части GS-данных (до 30000 байт)
-LOADER_ORG			= #B000		;машинный загрузчик (6-й 4K-кусок основного блока)
-CATALOG_BUFFER			= #BF00		;буфер сектора каталога TR-DOS
+GENERAL_SOUND_LOADER_START	= #7000		;код закачки в GS (sd_gs)
+GENERAL_SOUND_LOADER_DATA	= #7400		;буфер части GS-данных (до 16000 байт)
+LOADER_ORG			= #6000		;машинный загрузчик (до #7000)
+PAGE_PACKED			= #7000		;сжатая страница 128K перед распаковкой
+SCREEN_PACKED			= #A000		;сжатая загрузочная картинка
 REVEAL_PICTURE			= #8000		;загрузочная картинка для проявления
 REVEAL_WORK			= #9B00		;карта проявления (768 байт)
 TAPE_CHUNK			= 4096		;размер блока на ленте

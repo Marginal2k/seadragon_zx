@@ -4,19 +4,19 @@
 #
 # type   B = BASIC program with header, C = code with header,
 #        D = headerless data block read by the machine-code loader (name/start: -)
-# only   gs / nogs: the line goes only to SeaDragon_GS.tap / SeaDragon.tap;
-#        main: the main block, its 4K chunk under the loader is recorded last
-# {SYMBOL} values come from the assembled symbol table; "@gs" = all GS data parts.
+# only   gs / nogs: the line goes only to SeaDragon_GS.tap / SeaDragon.tap
+# {SYMBOL} values come from the assembled symbol table; "@gs" = all GS data parts;
+# pack: = ZX0-packed blocks in build/packed.
 # D blocks are cut into TAPE_CHUNK pieces; their order must match src/loader/Loader.asm.
 
 B     SEADRAG   -              platform/tape/boot.bas
 C     SEADRAG   {LOADER_ORG}   bin:loader_tape.C         nogs
 C     SEADRAG   {LOADER_ORG}   bin:loader_tape_gs.C      gs
-D     -         -              assets/screens/Loading.scr
+D     -         -              pack:Loading.scr
 D     -         -              bin:sd_gs.C               gs
 D     -         -              @gs                       gs
-D     -         -              bin:sd_p3.C
-D     -         -              bin:sd_p1.C
-D     -         -              bin:sd_p4.C
-D     -         -              bin:sd_p6.C
-D     -         -              bin:sd_main.C             main
+D     -         -              pack:sd_p3.C
+D     -         -              pack:sd_p1.C
+D     -         -              pack:sd_p4.C
+D     -         -              pack:sd_p6.C
+D     -         -              pack:sd_main.C

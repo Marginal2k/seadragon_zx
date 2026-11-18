@@ -2,7 +2,7 @@
 ; tested on many devices over the years).
 ;   1. reset the status bits, then twice: set the data bit via the data port
 ;      and check it in the status port, clear it with command 0 and check that
-;      both bits dropped (up to 200 attempts: lets a freshly reset GS boot up);
+;      both bits dropped (GS_DETECT_TRIES attempts);
 ;   2. command #10 (read any port): port 3 is read back twice, #AA and #55.
 ; Needs interrupts enabled (uses HALT).
 ;
@@ -12,6 +12,11 @@
 GS_SD		= #B3		;порт данных GS
 GS_SC		= #BB		;порт команд/состояния GS
 GS_WAIT_HALTS	= 3		;длительность WAIT10 в прерываниях (как в исходной процедуре)
+;Число попыток. В исходной процедуре 200 (~11 с: ждать GS, который только что
+;включили и который ещё загружает свою прошивку). Загрузчик работает через
+;несколько секунд после старта машины, GS к этому времени готов, а без GS каждая
+;попытка - 6 кадров ожидания: 10 попыток - около 1.2 с.
+GS_DETECT_TRIES	= 10
 
 DetectGS
 	ei
@@ -19,7 +24,7 @@ DetectGS
 	out (GS_SC),a		;сброс data bit, command bit
 	call GsWait10
 
-	ld b,200
+	ld b,GS_DETECT_TRIES
 _1DetectGS
 	push bc
 	call GsBitsTest

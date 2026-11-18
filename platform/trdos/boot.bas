@@ -1,3 +1,4 @@
-# TR-DOS boot: load and start the machine-code loader (src/loader/Loader.asm)
-10 CLEAR VAL "{START_ORG-1}": RANDOMIZE USR VAL "15619": REM : LOAD "SEADRAG" CODE
-20 RANDOMIZE USR VAL "{LOADER_ORG}"
+# TR-DOS boot: the REM line holds the boot stub (src/loader/DiskLayout.asm),
+# line 20 starts it wherever the program is (PROG + 5).
+10 REM {BIN:boot_stub_trdos.C}
+20 RANDOMIZE USR (PEEK VAL "23635"+VAL "256"*PEEK VAL "23636"+VAL "5")

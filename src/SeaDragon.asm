@@ -8,6 +8,7 @@
 
 	include "Constants.asm"
 	include "Macros.asm"
+	include "Packed.asm"		;размеры сжатых блоков (build/gen, пишет build.py)
 
 ;----------------------------------------------------------
 ; General Sound uploader, run by the loader before the game is loaded (sd_gs.C)
@@ -235,6 +236,8 @@ MainBlockEnd
 
 ;----------------------------------------------------------
 ; Machine-code loaders (one per medium), see loader/Loader.asm
+	include "loader/DiskLayout.asm"
+
 	DEFINE LOADER_TRDOS
 	module LoaderTrdos
 	include "loader/Loader.asm"
