@@ -1,5 +1,5 @@
 ; This table describes the sizes and structure of sound effects to be uploaded into GS.
-; Each effect is divided into blocks (max 16384 each), delta-encoded and packed with MegaLZ
+; Each effect is divided into blocks (see GS_PART_SIZE in build.py), delta-encoded and packed (ZX0, or MegaLZ in the release build)
 ;
 ; Table data format for each sound:
 ;

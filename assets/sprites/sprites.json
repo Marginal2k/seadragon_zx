@@ -1,0 +1,21 @@
+{
+  "Beam": {"kind": "masked", "cols": 2, "rows": 4, "variants": 1, "frames": 8, "order": "variant-major", "derived": [false]},
+  "Board": {"kind": "masked", "cols": 2, "rows": 4, "variants": 1, "frames": 8, "order": "variant-major", "derived": [true]},
+  "Bomb": {"kind": "masked", "cols": 2, "rows": 4, "variants": 1, "frames": 8, "order": "variant-major", "derived": [true]},
+  "Bubble": {"kind": "mono", "cols": 2, "rows": 5, "variants": 1, "frames": 8, "order": "variant-major", "derived": [false]},
+  "Bullet": {"kind": "masked", "cols": 2, "rows": 4, "variants": 1, "frames": 8, "order": "variant-major", "derived": [false]},
+  "CruiserL": {"kind": "masked", "cols": 3, "rows": 8, "variants": 1, "frames": 8, "order": "variant-major", "derived": [false]},
+  "CruiserR": {"kind": "masked", "cols": 3, "rows": 8, "variants": 1, "frames": 8, "order": "variant-major", "derived": [false]},
+  "Explosion": {"kind": "masked", "cols": 3, "rows": 8, "variants": 1, "frames": 8, "order": "variant-major", "derived": [false]},
+  "Gun": {"kind": "masked", "cols": 3, "rows": 8, "variants": 2, "frames": 8, "order": "variant-major", "derived": [false, false]},
+  "Laser": {"kind": "masked", "cols": 3, "rows": 8, "variants": 2, "frames": 8, "order": "variant-major", "derived": [false, false]},
+  "Launcher": {"kind": "masked", "cols": 3, "rows": 8, "variants": 1, "frames": 8, "order": "variant-major", "derived": [false]},
+  "MineF": {"kind": "masked", "cols": 3, "rows": 8, "variants": 1, "frames": 8, "order": "variant-major", "derived": [true]},
+  "MineH": {"kind": "masked", "cols": 3, "rows": 8, "variants": 1, "frames": 8, "order": "variant-major", "derived": [true]},
+  "Missile": {"kind": "mono", "cols": 2, "rows": 5, "variants": 1, "frames": 4, "order": "variant-major", "derived": [false]},
+  "Reactor": {"kind": "masked", "cols": 3, "rows": 8, "variants": 1, "frames": 8, "order": "variant-major", "derived": [true]},
+  "Rock": {"kind": "masked", "cols": 3, "rows": 8, "variants": 2, "frames": 8, "order": "variant-major", "derived": [true, true]},
+  "SEmpty": {"kind": "masked", "cols": 2, "rows": 4, "variants": 1, "frames": 8, "order": "variant-major", "derived": [true]},
+  "Shield": {"kind": "masked", "cols": 3, "rows": 8, "variants": 1, "frames": 8, "order": "variant-major", "derived": [true]},
+  "Submarine": {"kind": "submarine", "cols": 5, "rows": 11, "variants": 2, "frames": 8, "order": "shift-major", "derived": [true, true]}
+}

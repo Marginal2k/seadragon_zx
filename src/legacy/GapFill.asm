@@ -3,7 +3,7 @@
 ; contain leftovers of data assembled earlier (GS samples, DOS image).
 ; The bytes are never executed or read by the game; they are kept only so that
 ; the build reproduces the 2010 release byte-for-byte.
-; Build with --define NO_GAP_FILL (build.py --no-gap-fill) to leave them zeroed.
+; Only `build.py --verify` includes them; normal builds define NO_GAP_FILL.
 
 	ORG #63F7	; 9 bytes
 	db #31,#3E,#B0,#FF,#00,#00,#00,#00,#41

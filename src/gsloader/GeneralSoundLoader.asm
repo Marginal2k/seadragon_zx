@@ -93,6 +93,7 @@ _2EndSampleUpload
 ;}
 
 DecodeAndUpload ;{
+	ifdef PACKER_MEGALZ
 	;вначале вычислим длину запакованных данных
 	ld de,#0000
 	ld hl,GENERAL_SOUND_LOADER_DATA
@@ -121,11 +122,28 @@ DecodeAndUpload ;{
 	pop de		;GENERAL_SOUND_LOADER_DATA
 	push de		;GENERAL_SOUND_LOADER_DATA
 	call MEGALZ_DEPACK
+	else
+	;блок ZX0: 2 байта длины упакованных данных, затем сами данные
+	ld hl,GENERAL_SOUND_LOADER_DATA
+	ld c,(hl)
+	inc hl
+	ld b,(hl)
+	inc hl
+	add hl,bc
+	dec hl		;hl - последний байт упакованных данных
+	ld de,#FFFF
+	lddr		;переносим упакованные данные в конец памяти
+	inc de
+	ex de,hl	;hl - куда перебросили
+	ld de,GENERAL_SOUND_LOADER_DATA
+	push de		;GENERAL_SOUND_LOADER_DATA
+	call dzx0_standard
+	endif
 	pop hl		;GENERAL_SOUND_LOADER_DATA
 	ex de,hl
 	or a
 	sbc hl,de			;GET PART SIZE (BYTES)
-	ex de,hl	;de - длина распакованного блока, hl=#C000
+	ex de,hl	;de - длина распакованного блока, hl=GENERAL_SOUND_LOADER_DATA
 
 	push hl
 	push de
@@ -320,8 +338,12 @@ SET_MODULE_VOLUME ;{
 	include "gsloader/gsloader_module.asm"
 	include "gsloader/gsloader_sounds.asm"
 	
+	ifdef PACKER_MEGALZ
 	include "lib/megalz_dec40.asm"
 	include "lib/megalz_dec40m.asm"
+	else
+	include "lib/dzx0_standard.asm"
+	endif
 
 	display "Длина GS Loader:", /D,  $-GSLoader
 	if $ > GENERAL_SOUND_LOADER_DATA

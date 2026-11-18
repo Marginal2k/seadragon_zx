@@ -6,10 +6,12 @@
     python build.py --clean      remove the build directory
 
 Requirements: Python 3.8+, sjasmplus 1.20+ (https://github.com/z00m128/sjasmplus)
-and the MegaLZ packer (tools/bin/MegaLZ.exe; on Linux/macOS it is run via wine
-unless a native `megalz` is found in PATH).
-
-Locations of the tools can be overridden with the SJASMPLUS and MEGALZ
+and a packer:
+  * ZX0 (default)  - `zx0` in PATH or tools/bin/zx0.exe  (https://github.com/einar-saukas/ZX0)
+  * MegaLZ         - tools/bin/MegaLZ.exe, used by --packer megalz and --verify:
+                     the 2010 release was packed with MegaLZ.
+On Linux/macOS the bundled .exe files are run via wine unless a native tool is in PATH.
+Locations of the tools can be overridden with the SJASMPLUS, ZX0 and MEGALZ
 environment variables.
 """
 import argparse
@@ -22,6 +24,7 @@ import sys
 ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 
+import gfx       # noqa: E402
 import trd       # noqa: E402
 import tzx       # noqa: E402
 import zxbasic   # noqa: E402
@@ -65,6 +68,45 @@ def run(cmd, **kw):
     return out
 
 
+class Packer:
+    """Compresses a file with ZX0 or MegaLZ (the packer runs in dst's directory)."""
+
+    def __init__(self, kind):
+        self.kind = kind
+        if kind == 'zx0':
+            self.tool = find_tool('ZX0', ['zx0'], [os.path.join(ROOT, 'tools', 'bin', 'zx0.exe')])
+        else:
+            self.tool = find_tool('MEGALZ', ['megalz'], [os.path.join(ROOT, 'tools', 'bin', 'MegaLZ.exe')])
+
+    def pack(self, src, dst):
+        """Pack with a cache in build/cache keyed by packer + input (ZX0 is slow on big samples)."""
+        data = open(src, 'rb').read()
+        key = hashlib.sha1(self.kind.encode() + b':' + data).hexdigest()
+        cached = os.path.join(BUILD, 'cache', key)
+        if not os.path.exists(cached):
+            os.makedirs(os.path.dirname(cached), exist_ok=True)
+            tmp = cached + '.tmp'
+            if self.kind == 'megalz':
+                megalz(self.tool, src, tmp)
+            else:
+                work = tmp + '.in'
+                shutil.copyfile(src, work)
+                if os.path.exists(tmp):
+                    os.remove(tmp)
+                run(self.tool + ['-f', os.path.basename(work), os.path.basename(tmp)], cwd=os.path.dirname(tmp))
+                os.remove(work)
+            os.replace(tmp, cached)
+        shutil.copyfile(cached, dst)
+
+    def pack_with_length(self, src, dst):
+        """Packed data for the GS loader: ZX0 parts carry a 2-byte length prefix
+        (the MegaLZ loader finds the end of the stream by itself)."""
+        self.pack(src, dst)
+        if self.kind == 'zx0':
+            data = open(dst, 'rb').read()
+            open(dst, 'wb').write(len(data).to_bytes(2, 'little') + data)
+
+
 def megalz(tool, src, dst):
     """Pack src into dst with MegaLZ (the packer writes next to its input, so work in dst's dir)."""
     tmp = dst + '.in'
@@ -88,8 +130,8 @@ def gs_sources():
     return sorted(f for f in os.listdir(d) if f.endswith(('.mod', '.raw')))
 
 
-def pack_gs(tool):
-    """assets/gs/xNN.(mod|raw) -> build/gs/xNN_<part>.C : split, delta-encode, MegaLZ."""
+def pack_gs(packer):
+    """assets/gs/xNN.(mod|raw) -> build/gs/xNN_<part>.C : split, delta-encode, pack."""
     os.makedirs(GS, exist_ok=True)
     parts = []
     for name in gs_sources():
@@ -99,16 +141,42 @@ def pack_gs(tool):
             part = '%s_%d' % (base, k // GS_PART_SIZE)
             raw = os.path.join(GS, part + '.dta')
             open(raw, 'wb').write(delta_encode(data[k:k + GS_PART_SIZE]))
-            megalz(tool, raw, os.path.join(GS, part + '.C'))
+            packer.pack_with_length(raw, os.path.join(GS, part + '.C'))
             os.remove(raw)
             parts.append(part)
     return parts
 
 
-def pack_screens(tool):
+def check_gs_loader(parts, bas_path):
+    """boot_gs.bas lists, per sound, how many parts to load (DATA "s","20","0","1",...: last part index).
+    Make sure it matches the parts produced from assets/gs."""
+    import re
+    counts = {}
+    for p in parts:
+        base, idx = p.rsplit('_', 1)
+        counts[base] = max(counts.get(base, 0), int(idx))
+    text = open(bas_path, encoding='utf-8').read()
+    for m in re.finditer(r'DATA\s+((?:"[^"]*"\s*,?\s*)+)', text):
+        items = re.findall(r'"([^"]*)"', m.group(1))
+        prefix, n, last = items[0], int(items[1]), [int(x) for x in items[2:]]
+        want = [counts.get('%s%02d' % (prefix, i), None) for i in range(1, n + 1)]
+        if want != last or len([b for b in counts if b.startswith(prefix)]) != n:
+            sys.exit('error: %s: DATA "%s" lists %d sounds with last parts %s, but assets/gs gives %s'
+                     % (rel(bas_path), prefix, n, last, want))
+
+
+def pack_screens(packer):
     os.makedirs(GEN, exist_ok=True)
     for s in SCREENS:
-        megalz(tool, os.path.join(ROOT, 'assets', 'screens', s), os.path.join(GEN, s + '.mlz'))
+        packer.pack(os.path.join(ROOT, 'assets', 'screens', s), os.path.join(GEN, s + '.packed'))
+
+
+def convert_assets():
+    """assets/{sprites,tiles,fonts,landscape} sources (PNG/JSON/txt) -> binaries in build/gen (tools/gfx.py)."""
+    try:
+        gfx.convert_all(os.path.join(ROOT, 'assets'), GEN)
+    except gfx.GfxError as e:
+        sys.exit('error: %s' % e)
 
 
 def assemble(sjasm, lang, defines):
@@ -234,11 +302,11 @@ def verify_tzx(path):
 
 def main():
     ap = argparse.ArgumentParser(description='Build Sea Dragon')
-    ap.add_argument('--verify', action='store_true', help='compare the image with the original release')
+    ap.add_argument('--verify', action='store_true',
+                    help='build the release profile (MegaLZ, gap fill) and compare with the 2010 release')
+    ap.add_argument('--packer', choices=['zx0', 'megalz'], default='zx0', help='compressor (default: zx0)')
     ap.add_argument('--clean', action='store_true', help='remove the build directory and exit')
     ap.add_argument('--lang', default='en', help='text language (directory in src/lang)')
-    ap.add_argument('--no-gap-fill', action='store_true',
-                    help='leave unused memory gaps zeroed instead of reproducing the release garbage')
     ap.add_argument('--full-disk', action='store_true', help='write a full 640K image instead of a truncated one')
     ap.add_argument('-D', dest='defines', action='append', default=[], help='extra sjasmplus define')
     args = ap.parse_args()
@@ -247,16 +315,26 @@ def main():
         shutil.rmtree(BUILD, ignore_errors=True)
         return
     sjasm = find_tool('SJASMPLUS', ['sjasmplus'], [r'C:\sjasmplus\sjasmplus.exe'])
-    mlz = find_tool('MEGALZ', ['megalz'], [os.path.join(ROOT, 'tools', 'bin', 'MegaLZ.exe')])
+    if args.verify:
+        if args.lang != 'en' or args.full_disk or args.defines:
+            sys.exit('error: --verify builds the original release profile only')
+        args.packer = 'megalz'
+    packer = Packer(args.packer)
     defines = list(args.defines)
-    if args.no_gap_fill:
-        defines.append('NO_GAP_FILL')
+    if args.packer == 'megalz':
+        defines.append('PACKER_MEGALZ')
+    if not args.verify:
+        defines.append('NO_GAP_FILL')    # gap garbage is reproduced for the release profile only
 
     os.makedirs(BUILD, exist_ok=True)
-    print('* packing screens')
-    pack_screens(mlz)
+    print('* packing screens (%s)' % args.packer)
+    pack_screens(packer)
     print('* packing General Sound data')
-    parts = pack_gs(mlz)
+    parts = pack_gs(packer)
+    for bas in ('platform/trdos/boot_gs.bas', 'platform/tape/boot_gs.bas'):
+        check_gs_loader(parts, os.path.join(ROOT, bas))
+    print('* converting graphics assets')
+    convert_assets()
     print('* assembling')
     assemble(sjasm, args.lang, defines)
     print('* writing TR-DOS image')
