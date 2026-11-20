@@ -245,6 +245,34 @@ MainBlockEnd
 	SAVEBIN "loader_trdos.C", LoaderTrdos.LoaderStart, LoaderTrdos.LoaderEnd - LoaderTrdos.LoaderStart
 	UNDEFINE LOADER_TRDOS
 
+; Opus Discovery: one file "run" for both formats, "SD" = 40 x 1 x 18 x 256 and
+; "DD" = 80 x 2 x 10 x 512 (the data sit at 512-byte boundaries of the file; the
+; loader reads the geometry from the anchor sector). No General Sound data (like
+; SeaDragon.tap). The BASIC part of "run" carries a 15-byte stub (made by
+; build.py) + the loader in its variables area.
+	DEFINE LOADER_OPUS
+
+	module LoaderOpus
+	include "loader/DiskLayoutOpus.asm"
+	include "loader/Loader.asm"
+	endmodule
+	SAVEBIN "loader_opus.C", LoaderOpus.LoaderStart, LoaderOpus.LoaderEnd - LoaderOpus.LoaderStart
+
+	UNDEFINE LOADER_OPUS
+
+; MGT +D / DISCiPLE (G+DOS, GDOS, Uni-DOS): one BASIC file "SeaDragon"; its
+; variables area carries the 15-byte stub + this loader (as on the Opus), the data
+; follow the BASIC part in the same file with the TR-DOS offsets (DiskLayout.asm,
+; GsPlan), General Sound data included. The loader finds its file in the catalogue
+; and reads it with the direct WD1772 driver lib/pdio.asm.
+	DEFINE LOADER_MGT
+	module LoaderMgt
+	include "loader/Loader.asm"
+	endmodule
+	SAVEBIN "loader_mgt.C", LoaderMgt.LoaderStart, LoaderMgt.LoaderEnd - LoaderMgt.LoaderStart
+	UNDEFINE LOADER_MGT
+
+
 	DEFINE LOADER_TAPE
 	module LoaderTape
 	include "loader/Loader.asm"

@@ -1,0 +1,17 @@
+# Opus Discovery disk: a monoblock, the file "run".
+#
+# Its BASIC part carries the loader (platform/opus/boot.bas); the data follow
+# from the next 512-byte boundary of the file, at the offsets the assembler
+# computed in 512-byte units (src/loader/DiskLayoutOpus.asm, module LoaderOpus),
+# so the same file serves SD and DD disks. "@." is replaced by the module's prefix.
+# No General Sound data (as on SeaDragon.tap).
+#
+#   offset             source
+
+BASIC              platform/opus/boot.bas
+{@.OFS_SCREEN}     pack:Loading.scr
+{@.OFS_MAIN}       pack:sd_main.C
+{@.OFS_P3}         pack:sd_p3.C
+{@.OFS_P1}         pack:sd_p1.C
+{@.OFS_P4}         pack:sd_p4.C
+{@.OFS_P6}         pack:sd_p6.C

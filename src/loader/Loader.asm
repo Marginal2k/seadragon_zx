@@ -3,6 +3,16 @@
 ; Assembled several times from SeaDragon.asm, once per medium:
 ;   LOADER_TRDOS    - monoblock: everything lies in sectors right after the loader;
 ;                     the start is taken from #5CF4, data are read with #3D13 / C=5
+;   LOADER_OPUS     - Opus Discovery monoblock, no GS: the loader itself comes in the
+;                     BASIC part, the data follow it at 512-byte boundaries of the FILE,
+;                     so the same file works on SD (18 x 256) and DD (10 x 512) disks;
+;                     the start is taken from the WD1770 registers, the geometry from
+;                     the anchor sector, data are read byte-exact with od_read
+;                     (lib/opuslib.asm); from the Opus ROM only #1708 / #1748 / #0066
+;   LOADER_MGT      - MGT +D / DISCiPLE monoblock with the GS data: the loader comes in
+;                     the BASIC part, the data follow it with the TR-DOS offsets; the
+;                     file is found in the catalogue, the sectors computed (or the chain
+;                     walked) and read with the direct WD1772 driver (lib/pdio.asm)
 ;   LOADER_TAPE     - headerless tape blocks in a fixed order, cut into TAPE_CHUNK pieces
 ;   LOADER_TAPE_GS  - (with LOADER_TAPE) the tape also carries the General Sound data
 ;
@@ -27,6 +37,11 @@
 ; A progress bar under the picture shows the amount loaded (in 256-byte units).
 
 LOADER_STUB	= #5F00
+	ifdef LOADER_OPUS
+GS_PLAN		EQU GsPlanNone		;GS на Opus не закачивается
+	else
+GS_PLAN		EQU @GSL.GsPlan
+	endif
 BAR_ADDRESS	= #53E7		;знакоместо (23, 7), пиксельная строка 3
 BAR_CELLS	= 18		;ширина в знакоместах (колонки 7..24 картинки пусты)
 MAIN_PACKED_ADDR = MainBlockEnd + PACKED_MAIN_DELTA - PACKED_MAIN_SIZE	;распаковка на месте
@@ -36,6 +51,148 @@ LoaderStart
 	di
 	ld sp,LOADER_STUB
 	ei
+	ifdef LOADER_OPUS
+	;ПЗУ Opus только что загрузило BASIC-часть: регистры дорожки и сектора
+	;WD1770 указывают на её последний сектор, PIA - на дисковод и сторону
+	di
+	call #1708			;Opus в память
+	ld a,(PIA_A)
+	and 3
+	jr z,_1OpusBase
+	ld (od_unit),a			;дисковод, с которого загрузились
+_1OpusBase
+	ld a,(PIA_A)
+	and #10
+	jr z,_2OpusBase
+	ld a,1				;сторона 1
+_2OpusBase
+	ld (OpusSide),a
+	ld hl,FDC_SEC
+	ld c,(hl)
+	dec hl
+	ld b,(hl)
+	ld (OpusPos),bc			;(запомнить ДО чтения якоря)
+	call od_init
+	;геометрия - из якорного сектора (дорожка 0, сектор 0): байты 2, 3, 4
+_3OpusBase
+	ld a,(od_unit)
+	ld c,0
+	call od_select
+	ld hl,5
+	ld (od_cnt16),hl
+	ld bc,0
+	ld de,OpusAnchor
+	call od_rsec
+	ld hl,0
+	ld (od_cnt16),hl
+	jr c,_3OpusBase
+	ld a,(OpusAnchor+2)
+	ld (od_tps),a
+	ld a,(OpusAnchor+3)
+	ld (od_spt),a
+	ld a,(OpusAnchor+4)		;биты 7-6: 01 - 256 байт, 10 - 512
+	rlca
+	rlca
+	and 3
+	ld (od_spg),a
+	ld bc,(OpusPos)
+	ld a,(OpusSide)
+	call od_p2b			;hl = блок последнего сектора BASIC-части
+	inc hl
+	ld a,(od_spg)
+	dec a
+	jr nz,_4OpusBase		;DD: BASIC-часть кончается на границе 512 байт файла
+OpusPadu
+	ld de,0				;SD: 0/1 - данные с ближайшей границы 512 (build.py вписывает)
+	add hl,de
+_4OpusBase
+	ld (BaseBlock),hl
+	call #1748			;Opus из памяти
+	ei
+	endif
+	ifdef LOADER_MGT
+	;DOS (G+DOS, GDOS, Uni-DOS) только что загрузила BASIC-часть. Дальше - прямой
+	;драйвер WD1772 (lib/pdio.asm): +D или DISCiPLE определяется по портам, свой
+	;файл ищется в каталоге (дисковод 1, затем 2)
+	call MgtWarmRun
+	call pd_detect
+	ld (MgtIface),a			;0 - +D, 1 - DISCiPLE
+_1MgtBase
+	ld hl,MgtName
+	call pd_find			;ix - запись каталога, de - первый сектор
+	jr nc,_2MgtBase
+	ld a,(pd_drive)
+	xor 3				;1 <-> 2
+	ld (pd_drive),a
+	dec a
+	jr nz,_1MgtBase
+	ld a,2				;нет ни на одном: красный бордюр, ищем снова
+	out (#FE),a
+	jr _1MgtBase
+_2MgtBase
+	ld (MgtFirst),de
+	ld (MgtCur),de
+	push ix
+	pop hl
+	ld bc,212			;длина из заголовка = BASIC-часть с переменными
+	add hl,bc
+	ld e,(hl)
+	inc hl
+	ld d,(hl)
+	ld hl,9				;данные - сразу за заголовком и BASIC-частью
+	add hl,de
+	ld (MgtBase),hl
+	ld de,(MgtFirst)
+	call MgtIndex
+	ld (MgtFirstIdx),hl
+	;файл непрерывен (обычный случай)? Тогда сектор любого смещения вычисляется;
+	;иначе - обход по цепочке (MgtSeek)
+	push ix
+	pop de
+	ld b,(ix+11)			;число секторов (старший байт первым)
+	ld c,(ix+12)
+	ld a,1
+	ld (MgtContig),a
+_3MgtBase
+	ld a,b
+	or c
+	jr z,_5MgtBase
+	push hl
+	push de
+	ld a,l				;бит hl карты занятости (+15 записи)
+	and 7
+	push af
+	srl h
+	rr l
+	srl h
+	rr l
+	srl h
+	rr l
+	add hl,de
+	ld de,15
+	add hl,de
+	pop af
+	ld e,a
+	ld a,(hl)
+	inc e
+_4MgtBase
+	dec e
+	jr z,_6MgtBase
+	rrca
+	jr _4MgtBase
+_6MgtBase
+	pop de
+	pop hl
+	rrca
+	jr nc,_7MgtBase			;сектор не принадлежит файлу: файл разорван
+	inc hl
+	dec bc
+	jr _3MgtBase
+_7MgtBase
+	xor a
+	ld (MgtContig),a
+_5MgtBase
+	endif
 	ifdef LOADER_TRDOS
 	;сектор сразу за загрузчиком - начало данных моноблока
 	ld de,(#5CF4)
@@ -102,7 +259,14 @@ LoaderStart
 	ld (GsLoad),a
 	endif
 	else
+	ifndef LOADER_OPUS		;(на диске Opus данных GS нет - как на ленте без GS)
 	ld a,(Is128)
+	ifdef LOADER_MGT
+	ld hl,MgtIface			;DISCiPLE: GS не ищем - порт #BB у них общий
+	bit 0,(hl)			;(у DISCiPLE он подключает/отключает память)
+	jr z,$+3
+	xor a
+	endif
 	or a
 	call nz,DetectGS
 	jr z,NoGs
@@ -113,6 +277,7 @@ LoaderStart
 	call LoadFile
 NoGs
 	endif
+	endif
 
 	call ProgressInit
 
@@ -121,7 +286,7 @@ NoGs
 	call nz,UploadGs
 
 	;--- страницы 128K
-	ifdef LOADER_TRDOS
+	ifndef LOADER_TAPE
 	ld a,(Is128)
 	or a
 	jr z,PagesDone			;48K: страницы не нужны
@@ -193,7 +358,7 @@ Detect128
 UploadGs
 	ld a,10
 	call CallGs			;+0 InitLoader (смещение 10 - 10)
-	ld hl,@GSL.GsPlan
+	ld hl,GS_PLAN
 _1UploadGs
 	ld a,(hl)			;0 - модуль, 1 - сэмпл, #FF - конец
 	inc hl
@@ -251,7 +416,7 @@ ProgressInit
 	ld a,(GsLoad)
 	or a
 	jr z,_2ProgressInit
-	ld de,@GSL.GsPlan
+	ld de,GS_PLAN
 _1ProgressInit
 	ld a,(de)			;тип
 	inc de
@@ -269,7 +434,7 @@ _3ProgressInit
 _2ProgressInit
 	ex de,hl			;de - сумма
 	ld a,(Is128)
-	ifdef LOADER_TRDOS
+	ifndef LOADER_TAPE
 	or a
 	jr z,_5ProgressInit
 	endif
@@ -514,6 +679,354 @@ BaseSector	dw 0
 	endif
 
 ;--------------------------------------------------------------------------------
+	ifdef LOADER_OPUS
+OPUS_CHUNK	= 4096			;кусок чтения (для индикатора), кратен сектору
+
+;Загрузка файла, байт в байт: последний сектор обрезается до длины файла.
+;IN:	hl - запись файла (2 байта длины, 2 байта смещения в единицах по 512), de - адрес
+LoadFile
+	ld (LfAddr),de
+	ld e,(hl)
+	inc hl
+	ld d,(hl)
+	inc hl
+	ld (LfLeft),de
+	ld e,(hl)
+	inc hl
+	ld d,(hl)
+	ld hl,(BaseBlock)
+	add hl,de
+	ld a,(od_spg)
+	dec a
+	jr nz,_0LoadFile
+	add hl,de			;SD: 512 байт = 2 блока
+_0LoadFile
+	ld (LfBlock),hl
+_1LoadFile
+	ld hl,(LfLeft)
+	ld a,h
+	or l
+	ret z
+	ld de,OPUS_CHUNK		;кусок = min(осталось, OPUS_CHUNK)
+	or a
+	sbc hl,de
+	add hl,de
+	jr c,_2LoadFile
+	ex de,hl
+_2LoadFile
+	ld (LfChunk),hl
+	ld a,(od_spg)			;байт в последнем секторе куска (0 - целый)
+	dec a
+	ld c,a
+	and h
+	ld (od_tail+1),a
+	ld a,l
+	ld (od_tail),a
+	ld de,255			;секторов = (кусок + размер - 1) / размер
+	add hl,de
+	ld a,h
+	ld b,a
+	dec c
+	jr nz,_3LoadFile
+	inc a				;DD: (страниц + 1) / 2
+	srl a
+	ld b,a
+_3LoadFile
+	ld hl,(LfBlock)
+	ld de,(LfAddr)
+	push bc
+	call od_read			;возвращается с DI
+	ei
+	pop bc
+	jr c,_errLoadFile
+	ld hl,(LfBlock)
+	ld e,b
+	ld d,0
+	add hl,de
+	ld (LfBlock),hl
+	ld de,(LfChunk)
+	ld hl,(LfAddr)
+	add hl,de
+	ld (LfAddr),hl
+	ld hl,(LfLeft)
+	or a
+	sbc hl,de
+	ld (LfLeft),hl
+	ld a,e				;единицы индикатора: (кусок + 255) / 256
+	add a,#FF
+	ld a,d
+	adc a,0
+	call ProgressAdd
+	jr _1LoadFile
+_errLoadFile
+	ld a,2				;ошибка: красный бордюр, пробуем этот кусок снова
+	out (#FE),a			;(od_read уже сделал свои повторы)
+	jr _1LoadFile
+
+BaseBlock	dw 0
+OpusPos		dw 0
+OpusSide	db 0
+OpusAnchor	ds 5
+LfAddr		dw 0
+LfLeft		dw 0
+LfBlock		dw 0
+LfChunk		dw 0
+
+	DEFINE OD_FAST 1
+	DEFINE OD_SAVE 0
+	DEFINE OD_FILES 0
+	include "lib/opuslib.asm"
+	UNDEFINE OD_FAST
+	UNDEFINE OD_SAVE
+	UNDEFINE OD_FILES
+
+GsPlanNone	db #FF
+	endif
+
+;--------------------------------------------------------------------------------
+	ifdef LOADER_MGT
+;MGT (+D / DISCiPLE). Файл - цепочка секторов по 510 байт данных; данные моноблока
+;лежат сразу за BASIC-частью с теми же смещениями (в единицах по 256 байт), что на
+;TR-DOS (DiskLayout.asm, GsPlan). Смещение в файле -> номер сектора файла (/510) ->
+;дорожка/сектор: вычисляется, если файл непрерывен, иначе - обход цепочки.
+MGT_CHUNK	= 4096			;кусок чтения (для индикатора)
+MGT_TPS		= 80			;дорожек на сторону (стандартный диск 800K)
+
+;Загрузка файла, байт в байт.
+;IN:	hl - запись файла (2 байта длины, 2 байта смещения в единицах по 256), de - адрес
+LoadFile
+	ld (LfRecord),hl
+	ld (LfStart),de
+	ld (LfAddr),de
+	ld e,(hl)
+	inc hl
+	ld d,(hl)
+	inc hl
+	ld (LfLeft),de
+	ld e,(hl)
+	inc hl
+	ld d,(hl)			;de - смещение в единицах по 256
+	ld hl,(MgtBase)			;c:h:l = MgtBase + de * 256
+	ld a,h
+	add a,e
+	ld h,a
+	ld a,d
+	adc a,0
+	ld c,a
+	call Div510			;hl - сектор файла, de - смещение в нём
+	push de
+	call MgtSeek
+	pop hl
+	ld (pd_ofs),hl
+_1LoadFile
+	ld hl,(LfLeft)
+	ld a,h
+	or l
+	ret z
+	ld de,MGT_CHUNK			;кусок = min(осталось, MGT_CHUNK)
+	or a
+	sbc hl,de
+	add hl,de
+	jr c,_2LoadFile
+	ex de,hl
+_2LoadFile
+	ld (LfChunk),hl
+	ld b,h
+	ld c,l
+	ld hl,(LfAddr)
+	call pd_read			;hl - за прочитанным
+	jr c,_errLoadFile
+	ld (LfAddr),hl
+	ld de,(LfChunk)
+	ld hl,(LfLeft)
+	or a
+	sbc hl,de
+	ld (LfLeft),hl
+	ld a,e				;единицы индикатора: (кусок + 255) / 256
+	add a,#FF
+	ld a,d
+	adc a,0
+	call ProgressAdd
+	jr _1LoadFile
+_errLoadFile
+	ld a,2				;ошибка (pd_read уже повторял): красный бордюр
+	out (#FE),a			;и весь файл заново (позиция внутри куска неизвестна)
+	ld hl,(LfRecord)
+	ld de,(LfStart)
+	jp LoadFile
+
+;hl = c:h:l / 510, de = остаток
+Div510
+	ld de,0
+	ld b,24
+_1Div510
+	add hl,hl
+	rl c
+	rl e
+	rl d
+	ld a,e
+	sub 510 & 255
+	ld a,d
+	sbc a,510 >> 8
+	jr c,_2Div510
+	ld d,a
+	ld a,e
+	sub 510 & 255
+	ld e,a
+	inc l
+_2Div510
+	djnz _1Div510
+	ret
+
+;Позиция потока pdio на сектор hl файла (0 - первый)
+MgtSeek
+	ld a,(MgtContig)
+	or a
+	jr z,_1MgtSeek
+	ld de,(MgtFirstIdx)
+	add hl,de
+	call MgtTS
+	ld (pd_pos),de
+	ret
+_1MgtSeek
+	ld de,(MgtCurQ)			;назад: обход с начала файла
+	or a
+	sbc hl,de
+	jr nc,_2MgtSeek
+	add hl,de
+	ld de,(MgtFirst)
+	ld (MgtCur),de
+	ld de,0
+	ld (MgtCurQ),de
+_2MgtSeek
+	ld b,h				;bc - сколько ссылок пройти
+	ld c,l
+_3MgtSeek
+	ld de,(MgtCur)
+	ld a,b
+	or c
+	jr z,_4MgtSeek
+	push bc
+	ld hl,0				;сектор целиком в никуда, кроме ссылки
+	ld (pd_c1),hl
+	ld (pd_c2),hl
+	call pd_sect
+	pop bc
+	jr c,_3MgtSeek			;(pd_sect уже повторял: пробуем ещё)
+	ld a,(pd_lraw)
+	ld d,a
+	ld a,(pd_lraw+1)
+	ld e,a
+	ld (MgtCur),de
+	ld hl,(MgtCurQ)
+	inc hl
+	ld (MgtCurQ),hl
+	dec bc
+	jr _3MgtSeek
+_4MgtSeek
+	ld (pd_pos),de
+	ret
+
+;Номер сектора в порядке выделения G+DOS: сторона 0 с дорожки 4, затем сторона 1
+;IN:	d - дорожка (+128 - сторона 1), e - сектор (1..10)	OUT: hl
+MgtIndex
+	ld a,d
+	sub 4
+	bit 7,d
+	jr z,_1MgtIndex
+	ld a,d
+	and #7F
+	add a,MGT_TPS - 4
+_1MgtIndex
+	ld l,a
+	ld h,0
+	add hl,hl
+	ld b,h
+	ld c,l
+	add hl,hl
+	add hl,hl
+	add hl,bc			;* 10
+	ld a,e
+	dec a
+	add a,l
+	ld l,a
+	ret nc
+	inc h
+	ret
+
+;Обратно: hl - номер -> d - дорожка, e - сектор
+MgtTS
+	ld b,4
+	ld de,(MGT_TPS - 4) * 10
+	or a
+	sbc hl,de
+	jr c,_1MgtTS
+	ld b,128
+	jr _2MgtTS
+_1MgtTS
+	add hl,de
+_2MgtTS
+	ld de,10
+_3MgtTS
+	or a
+	sbc hl,de
+	jr c,_4MgtTS
+	inc b
+	jr _3MgtTS
+_4MgtTS
+	add hl,de
+	ld d,b
+	ld e,l
+	inc e
+	ret
+
+;"Горячий RUN" (только G+DOS: PATCH возвращает HL = 0): испортить контрольную сумму
+;системы, чтобы RUN после кнопки RESET снова загрузил систему и auto. Интерфейс
+;отключается через оба порта (+D - #E7, DISCiPLE - #BB; чужой порт не декодируется).
+MgtWarmRun
+	rst 8
+	db #47
+	ld a,h
+	or l
+	jr nz,_1MgtWarmRun
+	ld hl,#39FF
+	inc (hl)
+_1MgtWarmRun
+	out (#E7),a
+	out (#BB),a
+	ret
+
+MgtName		db "SeaDragon "
+MgtBase		dw 0			;смещение данных в файле
+MgtFirst	dw 0			;первый сектор файла (e - сектор, d - дорожка)
+MgtFirstIdx	dw 0
+MgtContig	db 0
+MgtIface	db 0
+MgtCur		dw 0			;обход цепочки: текущий сектор и его номер
+MgtCurQ		dw 0
+LfRecord	dw 0
+LfStart		dw 0
+LfAddr		dw 0
+LfLeft		dw 0
+LfChunk		dw 0
+
+	DEFINE PD_IF 0
+	DEFINE PD_WRITE 0
+	DEFINE PD_FILES 1
+	;буфер сектора и циклы приёма байта - в неконкурентной памяти (иначе ULA
+	;замедляет их и байты теряются): между частью GS (до #B27F) и сжатым основным
+	;блоком (с MAIN_PACKED_ADDR); этот участок не занят всё время загрузки
+	DEFINE PD_BUF #B290
+	DEFINE PD_FAST #B490
+	include "lib/pdio.asm"
+	UNDEFINE PD_IF
+	UNDEFINE PD_WRITE
+	UNDEFINE PD_FILES
+	UNDEFINE PD_BUF
+	UNDEFINE PD_FAST
+	endif
+
+;--------------------------------------------------------------------------------
 	ifdef LOADER_TAPE
 ;Загрузка блоками по TAPE_CHUNK байт (каждый - отдельный блок без заголовка).
 ;IN:	hl - запись файла (2 байта длины, 2 байта смещения - не используется), de - адрес
@@ -650,6 +1163,12 @@ LoaderEnd
 	if StubCodeEnd - StubCode > LOADER_ORG - LOADER_STUB
 		assert 0
 		display "Ошибка: заглушка не помещается под загрузчиком"
+	endif
+	ifdef LOADER_MGT
+	if MAIN_PACKED_ADDR < #B490 + pd_fast_len || GENERAL_SOUND_LOADER_DATA + 16000 > #B290
+		assert 0
+		display "Ошибка: циклы pdio (#B300) налезают на данные"
+	endif
 	endif
 	if MAIN_PACKED_ADDR < LoaderEnd
 		assert 0

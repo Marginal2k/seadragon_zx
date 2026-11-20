@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Sea Dragon build script.
 
-    python build.py              build build/SeaDragon.trd, SeaDragon.tap, SeaDragon_GS.tap
+    python build.py              build build/SeaDragon.trd, SeaDragon.tap, SeaDragon_GS.tap,
+                                 SeaDragon_opus_sd.opd, SeaDragon_opus_dd.dsk
     python build.py --clean      remove the build directory
 
 The byte-exact rebuild of the 2010 release lives at the git tag `release-2010`
@@ -24,6 +25,8 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 
 import gfx       # noqa: E402
+import opd       # noqa: E402
+import mgt       # noqa: E402
 import trd       # noqa: E402
 import tzx       # noqa: E402
 import zxbasic   # noqa: E402
@@ -254,7 +257,7 @@ def expand(text, syms):
         if m.group(1) not in syms:
             sys.exit('error: unknown symbol {%s}' % m.group(1))
         return str(syms[m.group(1)] + int(m.group(2) or 0))
-    return re.sub(r'\{(\w+)([+-]\d+)?\}', rep, text)
+    return re.sub(r'\{([\w.]+)([+-]\d+)?\}', rep, text)
 
 
 def read_layout(path, syms):
@@ -350,6 +353,175 @@ def pack_trd(gs_parts, syms, truncate):
     return out
 
 
+OPUS_FORMATS = {  # name: (opd format, image type); the same file "run" on both; no GS data
+    'sd': ('sd', '.opd'),       # SD: the standard 184320-byte .opd
+    'dd': ('dd', '.dsk'),       # DD: always DSK
+}
+
+
+def opus_boot_stub(loader_len, org):
+    """15-byte position independent stub placed in front of the loader in the
+    BASIC variables area: entered by RANDOMIZE USR with BC = its own address,
+    it copies the loader to `org` backwards (the areas overlap) and starts it."""
+    stub_len = 15
+    hl = stub_len - 1 + loader_len          # + BC = last byte of the loader
+    de = org - 1 + loader_len
+    return bytes([0x21, hl & 255, hl >> 8,  # ld hl,nn
+                  0x09,                     # add hl,bc
+                  0x11, de & 255, de >> 8,  # ld de,nn
+                  0x01, loader_len & 255, loader_len >> 8,  # ld bc,nn
+                  0xED, 0xB8,               # lddr
+                  0xC3, org & 255, org >> 8])  # jp org
+
+
+def opus_file(syms):
+    """The Opus Discovery monoblock "run" (bytes incl. its 7-byte header), described by
+    platform/opus/disk.txt: the BASIC part (the loader in its variables) and, from the
+    next 512-byte boundary of the file, the data at the offsets the assembler computed
+    in 512-byte units. 512-aligned within the file, so the same file works on SD
+    (256-byte sectors) and DD (512-byte sectors) disks - and when copied from one to the
+    other. On SD the data start one sector after the BASIC part when its last 256 bytes
+    end in the middle of a 512-byte unit: the loader learns that from OpusPadu."""
+    loader = bytearray(read_file('bin:loader_opus.C'))
+    org = syms['LOADER_ORG']
+    padu_at = syms['LoaderOpus.OpusPadu'] + 1 - syms['LoaderOpus.LoaderStart']   # ld de,nn: the low byte of nn
+    data = bytearray()
+
+    def place(offset, blob, what):
+        start = offset * 512
+        if len(data) < start:
+            data.extend(bytes(start - len(data)))
+        if len(data) > start:
+            sys.exit('error: %s overlaps the previous file in the Opus monoblock' % what)
+        data.extend(blob)
+        data.extend(bytes(-len(data) % 512))
+
+    def head():
+        open(os.path.join(BIN, 'boot_opus.C'), 'wb').write(opus_boot_stub(len(loader), org) + bytes(loader))
+        basic, variables, autostart = read_basic(src_basic, syms)
+        if 23755 + len(basic) + 15 >= org:      # VARS must stay below the loader's home for the backward copy
+            sys.exit('error: the Opus boot stub would overlap LOADER_ORG')
+        program = basic + variables + bytes([0x80])          # 0x80: end of the variables
+        header = bytes([0]) + len(program).to_bytes(2, 'little') + \
+            (autostart if autostart is not None else 0x8000).to_bytes(2, 'little') + len(basic).to_bytes(2, 'little')
+        return header + program
+
+    src_basic = None
+    layout = open(os.path.join(ROOT, 'platform', 'opus', 'disk.txt'), encoding='utf-8').read()
+    layout = layout.replace('{@.', '{LoaderOpus.')
+    for line in layout.splitlines():
+        fields = expand(line.split('#', 1)[0], syms).split()
+        if not fields:
+            continue
+        key, src = fields[0], fields[1]
+        if key == 'BASIC':
+            src_basic = src
+        else:
+            place(int(key), read_file(src), src)
+    first = head()
+    padu = 2 * ((len(first) + 511) // 512) - (len(first) + 255) // 256
+    loader[padu_at] = padu
+    first = head()                              # (same length: only that byte differs)
+    first += bytes(-len(first) % 512)
+    return first + bytes(data)
+
+
+def pack_opus(syms):
+    """The same file "run" on an SD disk (.opd) and on a DD disk (.dsk)."""
+    run = opus_file(syms)
+    outs = []
+    for fmt, (opdfmt, ext) in OPUS_FORMATS.items():
+        disk = opd.OPD.new(opdfmt, 'SEADRAGON')
+        try:
+            disk.add_raw('run', run)
+        except ValueError as e:
+            sys.exit('error: Opus %s disk: %s' % (fmt, e))
+        out = os.path.join(BUILD, 'SeaDragon_opus_%s%s' % (fmt, ext))
+        disk.save(out)
+        outs.append(out)
+    return outs
+
+
+def mgt_file(gs_parts, syms):
+    """The MGT monoblock "SeaDragon" (header + BASIC part + data), described by
+    platform/mgt/disk.txt: the BASIC part carries the stub and the loader in its
+    variables; the data follow it directly, inside the same file, at the TR-DOS
+    offsets (256-byte units from the end of the BASIC part). Returns (header, payload)."""
+    loader = read_file('bin:loader_mgt.C')
+    org = syms['LOADER_ORG']
+    open(os.path.join(BIN, 'boot_mgt.C'), 'wb').write(opus_boot_stub(len(loader), org) + loader)
+    data = bytearray()
+    src_basic = None
+
+    def place(offset, blob, what):
+        start = offset * 256
+        if len(data) < start:
+            data.extend(bytes(start - len(data)))
+        if len(data) > start:
+            sys.exit('error: %s overlaps the previous file in the MGT monoblock' % what)
+        data.extend(blob)
+
+    for fields in read_layout(os.path.join(ROOT, 'platform', 'mgt', 'disk.txt'), syms):
+        key, src = fields[0], fields[-1]
+        if key == 'BASIC':
+            src_basic = src
+        elif key == '@gs':
+            for part, offset in gs_parts:
+                place(syms['OFS_GSDATA'] + offset, read_file('gs:' + part + '.C'), part)
+        else:
+            place(int(key), read_file(src), src)
+    basic, variables, autostart = read_basic(src_basic, syms)
+    if 23755 + len(basic) + 15 >= org:
+        sys.exit('error: the MGT boot stub would overlap LOADER_ORG')
+    program = basic + variables + bytes([0x80])         # 0x80: end of the variables
+    header = mgt.MGT.header(0, len(program), 23755, len(basic),
+                            autostart if autostart is not None else 0x8000)
+    return header, header + program + bytes(data)
+
+
+def mgt_system_files():
+    """System files to put on the disk, so that RUN boots it: from the template disks
+    in $SEADRAGON_MGT_SYS (separated by os.pathsep), every CODE file named +SYS*
+    (G+DOS, +D), SYS* (GDOS, DISCiPLE) or Uni-Dos*. None are shipped with the game."""
+    out = []
+    for path in filter(None, os.environ.get('SEADRAGON_MGT_SYS', '').split(os.pathsep)):
+        t = mgt.MGT(path)
+        for f in t.files():
+            name = f['name'].upper()
+            if f['type'] == 4 and name.startswith(('+SYS', 'SYS', 'UNI-DOS')) and                     not any(o[0].upper() == name for o in out):
+                data = bytearray(t.file_bytes(f))
+                # STPRAT (@3, step rate in ms): at least 12. A "+SYS 2a" saved with 8
+                # hangs in emulators that model the drive mechanics (Spectaculator).
+                # Uni-DOS keeps a checksum in its file: left alone.
+                stp = {'+SYS': 9 + 3, 'SYS': 9 + 0x298 + 3}.get(
+                    '+SYS' if name.startswith('+SYS') else 'SYS' if name.startswith('SYS') else None)
+                if stp is not None and data[stp] < 12:
+                    print('  %s: step rate %d ms -> 12 ms' % (f['name'].strip(), data[stp]))
+                    data[stp] = 12
+                out.append((f['name'], bytes(data), f['hdr'], f['entry'][210:211]))
+    return out
+
+
+def pack_mgt(gs_parts, syms):
+    """build/SeaDragon.mgt: "auto" (LOAD d1"SeaDragon") and the monoblock "SeaDragon".
+    With $SEADRAGON_MGT_SYS also build/SeaDragon_boot.mgt with the DOS system files
+    copied from the template disks, so that RUN boots it."""
+    header, payload = mgt_file(gs_parts, syms)
+    prog, variables, autostart = read_basic('platform/mgt/auto.bas', syms)
+    outs = []
+    systems = mgt_system_files()
+    for name, sysfiles in [('SeaDragon.mgt', [])] + ([('SeaDragon_boot.mgt', systems)] if systems else []):
+        disk = mgt.MGT()
+        for fname, data, hdr, hi in sysfiles:
+            disk.add(fname, 4, data, hdr, extra={210: hi})
+        disk.add_basic('auto', prog, autostart if autostart is not None else 0x8000)
+        disk.add('SeaDragon', 1, payload, header[0:9])
+        out = os.path.join(BUILD, name)
+        disk.save(out)
+        outs.append(out)
+    return outs
+
+
 def add_chunks(tape, data, syms):
     """Headerless blocks of TAPE_CHUNK bytes, as read by the tape loader."""
     size = syms['TAPE_CHUNK']
@@ -421,6 +593,10 @@ def main():
     syms = read_symbols()
     print('* writing TR-DOS image')
     print('  ' + rel(pack_trd(parts, syms, truncate=not args.full_disk)))
+    print('* writing Opus Discovery images')
+    print('  ' + '  '.join(rel(x) for x in pack_opus(syms)))
+    print('* writing MGT (+D / DISCiPLE) images')
+    print('  ' + '  '.join(rel(x) for x in pack_mgt(parts, syms)))
     print('* writing tape images')
     print('  ' + rel(pack_tape(parts, syms, with_gs=False)))
     print('  ' + rel(pack_tape(parts, syms, with_gs=True)))

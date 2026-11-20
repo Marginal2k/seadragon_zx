@@ -44,6 +44,10 @@ python build.py
 | Результат | Что это |
 |---|---|
 | `build/SeaDragon.trd` | диск TR-DOS, моноблок, запуск `RUN "SEADRAG"` |
+| `build/SeaDragon_opus_sd.opd` | Opus Discovery 40×18×256 (180K), моноблок; запуск `RUN` |
+| `build/SeaDragon_opus_dd.dsk` | Opus Discovery 80×2×10×512 (800K), тот же файл `run`; запуск `RUN` |
+| `build/SeaDragon.mgt` | MGT +D / DISCiPLE (800K), моноблок `SeaDragon` с данными GS; запуск `LOAD d1"SeaDragon"` |
+| `build/SeaDragon_boot.mgt` | то же с системными файлами DOS (только если задан `SEADRAGON_MGT_SYS`); запуск `RUN` |
 | `build/SeaDragon.tap` | лента без данных General Sound |
 | `build/SeaDragon_GS.tap` | лента с данными GS (для эмуляторов и esxDOS; без GS они просто читаются) |
 
@@ -78,6 +82,8 @@ src/                  исходники Z80 (UTF-8)
 assets/               ресурсы в редактируемом виде, см. assets/README.md
 platform/             всё, что зависит от носителя
   trdos/                boot.bas (REM со стартером) + раскладка моноблока disk.txt
+  opus/                 boot.bas (загрузчик в области переменных) + раскладка disk.txt
+  mgt/                  boot.bas (загрузчик в области переменных), auto.bas + раскладка disk.txt
   tape/                 boot.bas + раскладка ленты tape.txt
 tools/                trd.py, tzx.py (TAP/TZX), zxbasic.py (токенизатор BASIC), gfx.py, bin/ (zx0)
 docs/original/        документы автора (readme, история версий, todo), в UTF-8
@@ -114,6 +120,46 @@ docs/original/        документы автора (readme, история в
   (`platform/trdos/disk.txt`). Запись каталога описывает не больше 255 секторов, поэтому для
   моноблока: `SEADRAG.B` (с автозапуском) охватывает первые 255 секторов, дальше —
   служебные записи `SEADRAG.0`, `SEADRAG.1`… подряд; TR-DOS грузит только BASIC-часть.
+* **Opus Discovery — моноблок.** Один BASIC-файл `run` (загружается по `RUN` или
+  `LOAD *"m";1;"run"`). В его области переменных — 15-байтная заглушка (её делает
+  `build.py`) и весь загрузчик; заглушка копирует загрузчик в `LOADER_ORG` и запускает.
+  Заголовок файла описывает только BASIC-часть, запись каталога — всё до конца данных.
+  Загрузчик берёт позицию из регистров дорожки и сектора WD1770 (ПЗУ Opus оставляет там
+  последний прочитанный сектор BASIC-части — проверено на v1.2, v2.2, v2.22, EXCOM 2.28,
+  QuickDOS 2.31) и читает данные напрямую через контроллер (`src/lib/opuslib.asm`, без
+  вызовов ПЗУ), байт в байт: последний сектор каждого файла обрезается по длине.
+  Один файл для обоих форматов («SD» 40×18×256 и «DD» 80×2×10×512); его можно и
+  скопировать с одного диска на другой. Данные начинаются с ближайшей границы 512 байт
+  файла, каждый блок тоже выровнен на 512 (смещения в `src/loader/DiskLayoutOpus.asm`
+  в единицах по 512 байт). Геометрию загрузчик читает с якорного сектора (дорожка 0,
+  сектор 0). На SD BASIC-часть может кончаться посреди единицы 512: тогда данные
+  начинаются на сектор позже, и эту поправку (0/1) `build.py` вписывает в загрузчик
+  (`OpusPadu`). Цена выравнивания — меньше половины сектора на блок.
+  Данных General Sound на дисках Opus нет (как на `SeaDragon.tap`).
+  Если на Opus есть 2К RAM, обработчик NMI работает из неё.
+* **MGT +D / DISCiPLE — моноблок.** Один BASIC-файл `SeaDragon` (`LOAD d1"SeaDragon"`,
+  или `RUN`: на диске есть `auto` с этой командой). Как у Opus, в области переменных —
+  15-байтная заглушка и весь загрузчик; данные лежат в том же файле сразу за BASIC-частью
+  с теми же смещениями в единицах по 256 байт, что на TR-DOS (`DiskLayout.asm`, `GsPlan`),
+  **вместе с данными General Sound**. Файл на MGT — цепочка секторов по 510 байт данных;
+  загрузчик (`src/lib/pdio.asm`, прямой драйвер WD1772) определяет интерфейс по портам,
+  находит свой файл в каталоге (дисковод 1, затем 2) и по карте занятости проверяет, что файл
+  лежит подряд: тогда смещение (/510) сразу даёт дорожку и сектор, и данные GS на машине без GS
+  пропускаются бесплатно. Если файл скопирован вразброс, загрузчик идёт по цепочке ссылок.
+  Работает с G+DOS (+D), GDOS (DISCiPLE) и Uni-DOS на обоих: от DOS нужно только загрузить
+  BASIC-часть. На DISCiPLE GS не ищется: его порт `#BB` у GS — порт команд, у DISCiPLE —
+  подключение памяти, вместе они не работают. На +D после загрузки портится контрольная сумма
+  G+DOS (`#39FF`), чтобы `RUN` после RESET снова загрузил систему и игру.
+  Системные файлы DOS с игрой не поставляются: `SeaDragon_boot.mgt` собирается, только если
+  в `SEADRAGON_MGT_SYS` указаны диски-образцы (через `;`), с них копируются `+SYS*` (G+DOS),
+  `SYS*` (GDOS) и `Uni-Dos*`; `RUN` на +D и на DISCiPLE находит каждый свою систему.
+  Драйвер учитывает тайминги WD1772 и ULA: циклы обмена и буфер сектора — в незатормаживаемой
+  памяти (`PD_FAST`, `PD_BUF` между буфером GS и упакованным основным блоком), целые секторы
+  читаются прямо на место, без диска — таймаут.
+  Проверено: MAME (48K и 128K с +D на G+DOS и Uni-DOS, 48K с DISCiPLE на GDOS и Uni-DOS),
+  ZX-M8XXX (48K: G+DOS, GDOS, Uni-DOS на обоих интерфейсах), FUSE, x128, zxspin, zx84, turbo80,
+  Spectaculator. **General Sound на MGT работает** (es.pectrum, 128K + +D). DISCiPLE работает
+  только с 48K (с редактором 128 он несовместим), +D — с обоими.
 * **Лента** и **лента с данными GS** — блоки без заголовков в фиксированном порядке, нарезанные
   по 4 КБ, чтобы плавно двигался индикатор (`platform/tape/tape.txt`).
 
@@ -155,7 +201,7 @@ General Sound — `.mod`/`.raw` (план закачки генерируетс�
 ## English summary
 
 Source code of **Sea Dragon**, a ZX Spectrum submarine shoot'em-up (2010, Andrew Zhiglov),
-restructured for maintenance, localization and porting. `python build.py` builds `build/SeaDragon.trd`,
+restructured for maintenance, localization and porting. `python build.py` builds `build/SeaDragon.trd`, `SeaDragon.mgt` (MGT +D / DISCiPLE, with the GS data),
 `SeaDragon.tap` and `SeaDragon_GS.tap`. Requirements: Python 3.8+, sjasmplus 1.20+, the ZX0 packer.
 The machine-code loader detects 128K and General Sound, uploads the GS samples when present, reveals the
 loading screen with a wave and shows a progress bar; the menu offers only the sound devices the machine has.
