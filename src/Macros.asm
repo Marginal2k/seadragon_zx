@@ -554,3 +554,12 @@ DestinationAdr	= DestinationAdr + ((p_ydestination - 192) * 32) + 16
 	endm
 
 EndMacros
+
+	;ZX Spectrum Next (без --zxnext): NEXTREG reg,n и NEXTREG reg,A
+	macro NEXTREG_N p_reg, p_val
+	db #ED, #91, p_reg, p_val
+	endm
+
+	macro NEXTREG_A p_reg
+	db #ED, #92, p_reg
+	endm

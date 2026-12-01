@@ -12,6 +12,7 @@ Init	;{
 	ld (SoundEffectPage),a
 	
 	MacroSaveAndSetPage DEFAULT_PAGE
+	call NextInit		;ZX Spectrum Next: звук DAC (на остальных машинах ничего не делает)
 	
 	ld hl,Font - 256
 	ld (23606),hl

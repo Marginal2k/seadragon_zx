@@ -8,7 +8,8 @@
 
 	include "Constants.asm"
 	include "Macros.asm"
-	include "Packed.asm"		;размеры сжатых блоков (build/gen, пишет build.py)
+	include "Packed.asm"
+	include "nxp/nxp.inc"		;ZX Spectrum Next: точки входа плеера NXP (DAC)		;размеры сжатых блоков (build/gen, пишет build.py)
 
 ;----------------------------------------------------------
 ; General Sound uploader, run by the loader before the game is loaded (sd_gs.C)
@@ -220,6 +221,7 @@ GameOverSuccessJump
 	include "StringsWellDone.asm"	;Без выравнивания.	Медленно
 	include "StringsMissionComplete.asm"
 	include "input/KeysForMouse.asm"
+	include "core/NextInit.asm"
 
 
 

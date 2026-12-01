@@ -62,13 +62,14 @@ ClearScreen ;{
 ;	ld (hl),l
 ;	ldir
 
-	ld hl,#5B00
-	xor a
+	;от #5AFF вниз до #4000 (раньше - пока байт пишется, то есть до ПЗУ; на Next
+	;в #2000-#3FFF ОЗУ с музыкальной страницей - стирать её нельзя)
+	ld hl,#5AFF
+_1ClearScreen
+	ld (hl),0
 	dec hl
-	ld (hl),a 
-	or (hl)
-	jr z,$-3
-
+	bit 6,h
+	jr nz,_1ClearScreen
 	ret
 ;}
 
