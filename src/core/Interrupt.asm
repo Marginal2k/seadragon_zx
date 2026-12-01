@@ -2,6 +2,10 @@
 
 ;ПРОЦЕДУРА ОБРАБОТКИ ПРЕРЫВАНИЙ
 INTERR ;{
+NxpFrameSlot			;ZX Spectrum Next: NextInit пишет сюда CALL NXP_FRAME
+	nop			;(звук DAC: следующий кадр микшера, при запрещённых прерываниях)
+	nop
+	nop
 	PUSH    AF              ;СОХРАНЯЕМСЯ
 	PUSH    HL
 	PUSH    DE

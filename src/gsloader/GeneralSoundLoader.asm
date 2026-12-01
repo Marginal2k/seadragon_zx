@@ -20,6 +20,7 @@ GSLoader
 	jr EndSampleUpload	;+8 завершение загрузки очередного сэмпла
 
 	jr DecodeAndUpload	;+10 декодирование куска и отправка его в канал
+	jr DecodeOnly		;+12 ZX Spectrum Next: только декодирование (HL - данные, DE - длина)
 
 	
 InitLoader ;{
@@ -119,9 +120,24 @@ DecodeAndUpload ;{
 	call DeltaDecode
 	pop de
 	pop hl
+	ld a,(DecodeOnlyFlag)
+	or a
+	ret nz			;Next: данные остаются в памяти
 				;SEND UNPACKED DATA TO GS
 	jr UploadData
 ;}
+
+;ZX Spectrum Next: декодирование куска без отправки в GS
+;OUT:	hl - данные (GENERAL_SOUND_LOADER_DATA), de - длина
+DecodeOnly ;{
+	ld a,1
+	ld (DecodeOnlyFlag),a
+	call DecodeAndUpload
+	xor a
+	ld (DecodeOnlyFlag),a
+	ret
+;}
+DecodeOnlyFlag	db 0
 
 INIT_MODUPLOAD ;{
 			LD    	A,#30				;SEND COMMAND FOR MODULE UPLOAD

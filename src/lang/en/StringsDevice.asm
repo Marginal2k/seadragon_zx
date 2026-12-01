@@ -11,7 +11,7 @@ DeviceString
 		db "OFF",#00
 		db "BP ",#00
 		db "AY ",#00
-		db "GS ",#00
+DeviceStringGS	db "GS ",#00	;Next: NextInit меняет на "DAC"
 		db #00
 
 SoundDeviceString

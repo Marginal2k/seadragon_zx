@@ -17,7 +17,8 @@
 музыка: D.J. Serg, Davos, Kollaps, Lav, Nik-O, Shiru, moroz1999, Дмитрий Тищенко ·
 звуковые эффекты: Andrew Zhiglov, Shiru, moroz1999 · тестирование: moroz1999.
 Сторонний код: PT3-плеер (Sage), AYFX-плеер (Shiru), Beepola-плеер, драйвер K-mouse,
-распаковщик ZX0 (Einar Saukas & Urusergi), эффект проявления экрана «волна» из коллекции zx-reveal-effects.
+распаковщик ZX0 (Einar Saukas & Urusergi), эффект проявления экрана «волна» из коллекции zx-reveal-effects;
+для Next — NXMOD (KevB, em00k) и схема MOD-плеера Mike Dailly (см. [ZX Spectrum Next](#zx-spectrum-next)).
 
 ## Что нового относительно релиза 2010 года
 
@@ -30,6 +31,11 @@
   теперь защищён от прерываний).
 * Всё упаковано **ZX0** (код игры, страницы, картинки, данные GS); на диске — **моноблок**,
   который читается секторами через `#3D13`.
+* **ZX Spectrum Next** (диск TR-DOS под NextZXOS): вместо General Sound — ЦАП. Модуль и сэмплы
+  эффектов читаются с того же моноблока через `#3D13` прямо в память Next, играет программный
+  плеер NXP (ProTracker-проигрыватель + микшер, 31250 Гц, zxnDMA → ЦАП SpecDrum) на 28 МГц;
+  эффекты — пятым голосом микшера, с нотой, громкостью и приоритетом из таблицы GS. В меню
+  вместо «GS» — «DAC». См. раздел [ZX Spectrum Next](#zx-spectrum-next).
 
 ## Сборка
 
@@ -76,7 +82,8 @@ src/                  исходники Z80 (UTF-8)
   sound/                диспетчер звука, таблицы музыки и эффектов (AY / бипер / GS)
   data/                 подключение бинарных ресурсов (спрайты, тайлы, карта, демо)
   gsloader/             закачка модуля и сэмплов в General Sound (работает до старта игры)
-  loader/               загрузчик: Loader.asm, DiskLayout.asm, DetectGS.asm, WaveReveal.asm
+  nxp/                  ZX Spectrum Next: MOD-плеер NXP с голосом эффектов (ЦАП вместо GS)
+  loader/               загрузчик: Loader.asm, LoaderNext.asm, DiskLayout.asm, DetectGS.asm, WaveReveal.asm
   lib/                  сторонние библиотеки: PT3/AYFX/Beepola-плееры, ZX0, K-mouse
   lang/en/              все игровые тексты и финальные титры
 assets/               ресурсы в редактируемом виде, см. assets/README.md
@@ -167,6 +174,31 @@ docs/original/        документы автора (readme, история в
 (чтение блока целиком или кусками с вызовом `ProgressAdd`), `platform/<имя>/` с раскладкой и
 функция упаковки в `build.py` по образцу `pack_trd()`/`pack_tape()`.
 
+## ZX Spectrum Next
+
+Работает только для диска TR-DOS (`build/SeaDragon.trd`, NextZXOS его монтирует). Загрузчик
+определяет Next по пользовательскому регистру NextReg #7F (способ RCL) и тогда вместо закачки в GS:
+
+* читает `nxp.pak` из моноблока (`OFS_NXP`, собирает `build.py` из `src/nxp` и модуля GS) —
+  оверлей музыкальной страницы, код плеера, таблицы и модуль — в фиксированные 8K-страницы Next
+  с 32-й (`src/loader/LoaderNext.asm`);
+* распаковывает части сэмплов GS (те же данные, что для GS, режим `DecodeOnly` загрузчика GS)
+  и складывает их подряд в страницы после плеера; заполняет таблицу эффектов плеера по
+  `SOUNDS_TABLE` (нота → шаг микшера по `GS_NOTE_C`/`GS_NOTE_HZ` в `build.py`);
+* включает декодирование портов zxnDMA и ЦАП (NextReg #82/#84) и 28 МГц.
+
+В игре (`src/core/NextInit.asm`) музыкальная страница всё время стоит в MMU1, прерывание зовёт
+кадр микшера, `SetPage` переключает банки через NextReg (запись в #7FFD на Next ставит ПЗУ в
+MMU0/1), а вызовы GS (`GsSample`, `GsStop`, `GsPos` в `src/sound/Sound.asm`) уходят в плеер.
+Громкости — как на GS: музыка #28, эффекты 64 (`NXP_MUSIC_VOL`, `NXP_GAIN`).
+
+Сторонний код (`src/nxp`, порт из NetWalk):
+* ProTracker-проигрыватель — **NXMOD** (KevB aka 9bitcolor, em00k), <https://github.com/em00k/NXMod-src>;
+  лицензии в репозитории авторов нет, разрешение на распространение нужно спросить у них;
+* схема «микшер раз в кадр в кольцо + DMA в ЦАП» — ZX Spectrum Next MOD player
+  Майка Дейли (Mike Dailly), <https://github.com/mikedailly/mod_player> (с упоминанием автора);
+* определение Next — способ RCL (NextReg #7F).
+
 ## Локализация
 
 * Все тексты игры — в `src/lang/en/` (меню, сообщения, ранги, титры `Titles.txt`). Для перевода
@@ -205,6 +237,9 @@ restructured for maintenance, localization and porting. `python build.py` builds
 `SeaDragon.tap` and `SeaDragon_GS.tap`. Requirements: Python 3.8+, sjasmplus 1.20+, the ZX0 packer.
 The machine-code loader detects 128K and General Sound, uploads the GS samples when present, reveals the
 loading screen with a wave and shows a progress bar; the menu offers only the sound devices the machine has.
+On a ZX Spectrum Next (TR-DOS disk under NextZXOS) the GS module and samples are read by `#3D13` straight
+into Next memory and played through the DAC by the NXP software player (NXMOD replayer by KevB and em00k,
+mixer + zxnDMA scheme after Mike Dailly's mod_player); the menu shows "DAC" instead of "GS".
 The byte-exact rebuild of the 2010 release is kept at the git tag `release-2010`.
 Game texts live in `src/lang/<lang>/`, graphics are PNG/text in `assets/`, everything media-specific lives in
 `platform/` and `src/loader/`.

@@ -259,6 +259,17 @@ _5MgtBase
 	ld (GsLoad),a
 	endif
 	else
+	ifdef LOADER_TRDOS
+	call DetectNext			;ZX Spectrum Next: вместо GS - DAC (плеер NXP)
+	ld (IsNext),a
+	jr z,NotNext
+	ld (GsLoad),a			;индикатор: .PAK и части эффектов
+	ld hl,FileGsUploader		;распаковщик частей и план
+	ld de,GENERAL_SOUND_LOADER_START
+	call LoadFile
+	jr NoGs
+NotNext
+	endif
 	ifndef LOADER_OPUS		;(на диске Opus данных GS нет - как на ленте без GS)
 	ld a,(Is128)
 	ifdef LOADER_MGT
@@ -281,9 +292,24 @@ NoGs
 
 	call ProgressInit
 
+	ifdef LOADER_TRDOS
+	ld a,(IsNext)
+	or a
+	jr z,NextSoundNo
+	call NxpSetup			;плеер и модуль в память Next
+	jr c,NextSoundDone		;не вышло - без звука DAC
+	call UploadSfx			;сэмплы эффектов
+	ld a,1<<VARIABLES_SOUND_DEVICE_BIT_GS	;в меню это устройство - DAC
+	ld (GsReady),a
+	ld a,NXP_PRES
+	ld (StubNext + 1),a
+	jr NextSoundDone
+NextSoundNo
+	endif
 	ld a,(GsLoad)
 	or a
 	call nz,UploadGs
+NextSoundDone
 
 	;--- страницы 128K
 	ifndef LOADER_TAPE
@@ -351,6 +377,9 @@ Detect128
 	ret
 
 	include "loader/DetectGS.asm"
+	ifdef LOADER_TRDOS
+	include "loader/LoaderNext.asm"
+	endif
 
 ;--------------------------------------------------------------------------------
 ;Закачка в GS по плану GSL.GsPlan (лежит в загруженном sd_gs).
@@ -413,6 +442,12 @@ _jpHL	jp (hl)
 ;пиксели = Done*Scale/256.
 ProgressInit
 	ld hl,0
+	ifdef LOADER_TRDOS
+	ld a,(IsNext)
+	or a
+	jr z,$+5
+	ld hl,NXP_SECTORS		;Next: ещё .PAK плеера
+	endif
 	ld a,(GsLoad)
 	or a
 	jr z,_2ProgressInit
@@ -422,9 +457,27 @@ _1ProgressInit
 	inc de
 	cp #FF
 	jr z,_2ProgressInit
+	ifdef LOADER_TRDOS
+	ld c,a
+	endif
 	ld a,(de)			;число частей
 	inc de
 	ld b,a
+	ifdef LOADER_TRDOS
+	ld a,c				;Next: части модуля GS не грузятся
+	or a
+	jr nz,_3ProgressInit
+	ld a,(IsNext)
+	or a
+	jr z,_3ProgressInit
+_4ProgressInitNx
+	inc de
+	inc de
+	inc de
+	inc de
+	djnz _4ProgressInitNx
+	jr _1ProgressInit
+	endif
 _3ProgressInit
 	push bc
 	call AddUnits			;hl += единицы файла (de - запись), de -> след. запись
@@ -611,7 +664,9 @@ FilePosition
 	inc hl
 	ld d,(hl)
 	ld hl,(BaseSector)
-	add hl,de			;логический сектор = дорожка * 16 + сектор
+	add hl,de
+;hl - логический сектор (дорожка * 16 + сектор) -> d - дорожка, e - сектор (b сохраняется)
+LogicalToTrackSector
 	ld a,l
 	and 15
 	ld e,a
@@ -1126,12 +1181,16 @@ StubCode
 StubGs
 	ld a,#00
 	ld (AvailableDevices),a
+StubNext
+	ld a,#00			;Next: музыкальная страница NXP (0 - нет)
+	ld (NextMusicPage),a
 	jp Start
 	include "lib/dzx0_standard.asm"
 	ent
 StubCodeEnd
 
 Is128	db 0
+IsNext	db 0
 GsReady	db 0		;GS найден - закачиваем
 GsLoad	db 0		;данные GS читаются (с GS или с ленты с данными GS)
 Done	dw 0

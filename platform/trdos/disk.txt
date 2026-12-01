@@ -21,4 +21,5 @@ LOADER             bin:loader_trdos.C
 {OFS_P4}           pack:sd_p4.C
 {OFS_P6}           pack:sd_p6.C
 {OFS_GS}           bin:sd_gs.C
+{OFS_NXP}          pack:nxp.pak                # ZX Spectrum Next: the DAC player and the module
 @gs                -

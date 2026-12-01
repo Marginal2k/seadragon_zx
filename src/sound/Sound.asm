@@ -72,9 +72,7 @@ _2SoundEffectEvent
 	add a,l
 	ld l,a
 	ld a,(hl)
-	MacroPlayGSSample
-	ret
-	;jp PlayGSSample
+	jp GsSample
 	else
 	ret
 	endif	
@@ -94,7 +92,7 @@ _2StopMusicEvent
 	bit VARIABLES_MUSIC_DEVICE_BIT_GS,(iy + IDX_VARIABLES_MUSIC_DEVICE)
 	jr z,_1StopMusicEvent
 
-	MacroStopGSModule	;a - #32
+	call GsStop		;a - #32
 
 	;xor a
 	ld (LastGSTrekPosition),a	;надеюсь с позиции #32 не начинается ни один трек
@@ -253,12 +251,35 @@ LastGSTrekPosition = $ + 1
 	;ld a,1
 	;MacroStartGSModule
 	;jp StartAndJumpGSModule
-	MacroJumpGSModulePosition
-	ret
+	jp GsPos
 	else
 	ret	
 	endif
 
+;}
+
+;Команды General Sound (сама отправка - в GsCommand.asm, здесь места нет).
+;На ZX Spectrum Next (DAC) NextInit пишет в начало каждой JP на плеер NXP:
+;те же события играет программный микшер.
+;IN:	a - номер сэмпла
+GsSample ;{
+	push bc			;Next: JP NXP_SFX
+	ld c,#39
+	jp GsSend
+;}
+
+;OUT:	a - #32
+GsStop ;{
+	ld a,#32
+GsStopOut
+	jp GsCmd		;Next: JP NXP_STOP (a сохраняется)
+;}
+
+;IN:	a - позиция в модуле
+GsPos ;{
+	push bc			;Next: JP NXP_POS
+	ld c,#65
+	jp GsSend
 ;}
 
 ;процедура выбора нужного AY
