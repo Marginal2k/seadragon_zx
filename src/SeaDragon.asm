@@ -74,6 +74,8 @@ AirAlarmSound ;{
 	jp SoundEffectEvent
 ;}
 
+	include "sound/GsCommand.asm"	;Без выравнивания.	Медленно	;только основная память
+
 	include "data/TilesData.asm"		;Выравнивание 256.	Быстро		Полные 16 сегментов
 	
 	include "gfx/Sprites.asm"		;Без выравнивания.	Быстро

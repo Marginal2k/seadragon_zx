@@ -258,30 +258,28 @@ LastGSTrekPosition = $ + 1
 
 ;}
 
-;Команды General Sound. На ZX Spectrum Next (DAC) NextInit пишет в начало
-;каждой JP на плеер NXP: те же события играет программный микшер.
+;Команды General Sound (сама отправка - в GsCommand.asm, здесь места нет).
+;На ZX Spectrum Next (DAC) NextInit пишет в начало каждой JP на плеер NXP:
+;те же события играет программный микшер.
 ;IN:	a - номер сэмпла
 GsSample ;{
-	out (179),a		;Next: JP NXP_SFX
-	ld a,#39
-	out (187),a
-	ret
+	push bc			;Next: JP NXP_SFX
+	ld c,#39
+	jp GsSend
 ;}
 
 ;OUT:	a - #32
 GsStop ;{
 	ld a,#32
 GsStopOut
-	out (187),a		;Next: JP NXP_STOP (a сохраняется)
-	ret
+	jp GsCmd		;Next: JP NXP_STOP (a сохраняется)
 ;}
 
 ;IN:	a - позиция в модуле
 GsPos ;{
-	out (179),a		;Next: JP NXP_POS
-	ld a,#65
-	out (187),a
-	ret
+	push bc			;Next: JP NXP_POS
+	ld c,#65
+	jp GsSend
 ;}
 
 ;процедура выбора нужного AY
